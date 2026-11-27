@@ -55,7 +55,8 @@ export type TestServer = { base: string; close: () => void };
 /** Serves the given pages by path. A function page gets the request and can answer by itself. */
 export async function serve(pages: Record<string, string | ((req: http.IncomingMessage, res: http.ServerResponse) => void)>): Promise<TestServer> {
   const server = http.createServer((req, res) => {
-    const page = pages[(req.url ?? '/').split('?')[0]];
+    const path = (req.url ?? '/').split('?')[0];
+    const page = Object.hasOwn(pages, path) ? pages[path] : undefined;
     if (page === undefined) return void res.writeHead(404).end();
     if (typeof page === 'function') return page(req, res);
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(page);

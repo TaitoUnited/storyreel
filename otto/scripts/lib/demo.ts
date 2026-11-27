@@ -341,7 +341,7 @@ export class Demo implements UI {
       // @ts-ignore injected
       const el = __find(sel) as HTMLElement | null;
       const a = el?.closest('a[href]') as HTMLAnchorElement | null;
-      if (!a || a.target === '_blank' || a.href.startsWith('javascript:') || a.getAttribute('href')!.startsWith('#')) return null;
+      if (!a || a.target === '_blank' || /^(javascript|data|vbscript):/i.test(a.href) || a.getAttribute('href')!.startsWith('#')) return null;
       return a.href === location.href ? null : a.href;
     }, selector).catch(() => null);
   }
