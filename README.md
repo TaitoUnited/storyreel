@@ -95,4 +95,8 @@ They start their own headless Chrome and need no API keys.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The bundled Archivo SemiCondensed font is under the SIL Open Font License ([OFL.txt](OFL.txt)).
+otto as Wonna Oy published it, and the changes offered back to it in [wonna-fi/otto pull request 2](https://github.com/wonna-fi/otto/pull/2), up to commit 14dc123, are under the MIT License: see [LICENSE-MIT](LICENSE-MIT), whose notice every copy keeps.
+
+Changes made after that commit are under the GNU Affero General Public License, version 3 or later, for code ([LICENSE](LICENSE)), and under Creative Commons Attribution-ShareAlike 4.0 International for documentation ([LICENSE-PROSE](LICENSE-PROSE)). otto as a whole is therefore under AGPL-3.0-or-later.
+
+The bundled Archivo SemiCondensed font is under the SIL Open Font License ([OFL.txt](OFL.txt)).
