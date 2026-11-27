@@ -14,7 +14,12 @@ import { SLIP_IN_MS } from './lib/demo.ts';
 import { checkHeard } from './lib/heard.ts';
 
 type Finding = { level: 'error' | 'warn'; at?: number; msg: string };
-const FONT = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].find(existsSync);
+const FONT = [
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  '/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial Bold.ttf',
+].find(existsSync);
+// Frame numbers need ffmpeg's drawtext filter, which some builds leave out (Homebrew's ffmpeg 9 among them).
+const DRAWTEXT = /\bdrawtext\b/.test(spawnSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8' }).stdout ?? '');
 
 const ACTIONS = new Set(['click', 'select', 'press', 'type']);
 const FRAME_DELAY: Record<string, number> = { click: 200, select: 300, press: 300, type: 600, annotate: 1100, verify: 1100, chapter: 1000, card: 1800, dialog: 900, 'navigation-end': 300, hover: 400 };
@@ -57,12 +62,16 @@ export async function review(dir: string, opts: { log?: (s: string) => void } = 
     const overlap = narr[i - 1].s + narr[i - 1].durationMs - narr[i].s;
     if (overlap > 60) add('error', `Narration overlaps by ${overlap} ms: "${narr[i].text.slice(0, 50)}"`, narr[i].s);
   }
+  const voiced = narr.filter((n) => n.wav);
+  // With no transcription model at all (the local voice by default), one warning says so instead of one per line.
+  const noneChecked = voiced.length > 0 && voiced.every((n) => n.heardOk == null);
+  if (noneChecked) add('warn', `Narration not checked by listening (no transcription model): listen to all ${voiced.length} lines before sharing`);
   for (const n of narr) {
     if (n.wav && n.durationMs > 0 && n.text.length > 40 && n.text.length / (n.durationMs / 1000) > 20) add('warn', `Narration very fast (${(n.text.length / (n.durationMs / 1000)).toFixed(0)} chars/s): "${n.text.slice(0, 50)}"`, n.s);
     // The voice model's own transcript only echoes its input, so only an independent transcription counts.
     if (n.wav && n.heardOk === false) add('error', `Voice said something else: heard "${String(n.heard).slice(0, 80)}" for "${String(n.spoken ?? n.text).slice(0, 80)}" (${(n.heardProblems ?? []).join('; ')})`, n.s);
     if (n.wav && n.heardOk && (n.heardMatch ?? 1) < 0.9) add('warn', `Listen to this line: the transcriber heard some words differently (${Math.round((n.heardMatch ?? 0) * 100)}%): "${String(n.heard).slice(0, 80)}"`, n.s);
-    if (n.wav && n.heardOk == null) add('warn', `Narration not checked by listening (no transcription model): "${n.text.slice(0, 50)}"`, n.s);
+    if (n.wav && n.heardOk == null && !noneChecked) add('warn', `Narration not checked by listening (no transcription model): "${n.text.slice(0, 50)}"`, n.s);
     if (n.text.length > 220) add('warn', `Narration line is long (${n.text.length} chars), the caption gets crowded: "${n.text.slice(0, 50)}…"`, n.s);
   }
   // Digits carry no case, so for these lines the check only confirmed the value. A wrong case would pass unnoticed.
@@ -147,8 +156,8 @@ export async function review(dir: string, opts: { log?: (s: string) => void } = 
   if (shots.length) {
     const frames = shots.map((s) => Math.round((s.t / 1000) * fps));
     const expr = frames.map((f) => `eq(n\\,${f})`).join('+');
-    const draw = FONT
-      ? `,drawtext=fontfile=${FONT}:text='%{eif\\:n+1\\:d}':x=12:y=10:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=6`
+    const draw = FONT && DRAWTEXT
+      ? `,drawtext=fontfile='${FONT}':text='%{eif\\:n+1\\:d}':x=12:y=10:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=6`
       : '';
     const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', video, '-vf', `select='${expr}',scale=960:-2${draw}`, '-fps_mode', 'vfr', '-q:v', '4', join(rdir, 'frame-%03d.jpg')], { encoding: 'utf8' });
     if (r.status !== 0) add('warn', `Keyframe extraction failed: ${r.stderr?.slice(-200)}`);

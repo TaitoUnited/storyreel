@@ -46,9 +46,17 @@ export class CdpClient implements Cdp {
   }
 
   send<T = any>(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<T> {
+    // A message sent on a closing or closed socket gets no answer, and its promise would never settle.
+    if (this.ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error(`${method}: connection closed`));
     const id = this.nextId++;
-    this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    return new Promise<T>((resolve, reject) => this.pending.set(id, { resolve, reject, method }));
+    const answer = new Promise<T>((resolve, reject) => this.pending.set(id, { resolve, reject, method }));
+    try {
+      this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    } catch (e) {
+      this.pending.delete(id);
+      return Promise.reject(new Error(`${method}: ${(e as Error).message}`));
+    }
+    return answer;
   }
 
   on(method: string, handler: Handler): () => void {

@@ -4,7 +4,7 @@ Your coding agent implemented a story. Now it shows you that it works: a narrate
 
 The agent writes a short storyboard, checks it with a fast dry run, and records in one go. The result is a 1080p mp4 of the real app with a visible cursor, marks on what changed, captions, and a voice in the story's language.
 
-It's a **skill for coding agents** plus a small toolkit. Plain Node and ffmpeg, no npm install.
+It's a **skill for coding agents** plus a small toolkit. Plain Node and ffmpeg, no npm install, and a local voice if you want one.
 
 > [!WARNING]
 > **Status: alpha.** So far it has been used on small demo apps, not yet on a production app. See [Limitations](#limitations).
@@ -28,10 +28,10 @@ Want something else?
 
 ## Try it
 
-You need Node 22.18 or newer, ffmpeg and Chrome. The example is a small task list with one story.
+You need Node 26 LTS or newer, ffmpeg and Chrome. The example is a small task list with one story.
 
 ```bash
-# 1. Start Chrome and the example app
+# 1. Start Chrome and the example app (on macOS, use Chrome's full path, see porting.md)
 google-chrome --headless=new --remote-debugging-port=9333 --user-data-dir="$HOME/.cache/otto-chrome" --window-size=1600,1000 about:blank &
 node examples/tasks-app/server.ts &
 
@@ -43,7 +43,7 @@ node otto/scripts/record.ts examples/tasks-app/storyboard.ts --dry
 node otto/scripts/record.ts examples/tasks-app/storyboard.ts
 ```
 
-The video lands in `examples/tasks-app/video.mp4`. For a voice, put `OPENAI_API_KEY=...` in `otto/.env.local`, or configure Azure ([porting.md](otto/references/porting.md)). Without one the video is silent, with estimated timing.
+The video lands in `examples/tasks-app/video.mp4`. For a voice on your own machine, install the local one with `pipx install supertonic`: Finnish and English, nothing sent anywhere. For OpenAI's voices put `OPENAI_API_KEY=...` in `otto/.env.local`, or configure Azure ([porting.md](otto/references/porting.md)). Without a voice the video is silent, with estimated timing.
 
 A storyboard looks like this:
 
@@ -74,14 +74,14 @@ More: [storyboard API](otto/references/storyboard-api.md) · [writing narration]
 
 ## Limitations
 
-- **Unproven on real apps.** So far it has only run on small demo apps, on Linux with headless Chrome.
+- **Unproven on large apps.** So far it has run on small demo apps and one company website, on Linux and macOS with headless Chrome.
 - **Chromium only, and no Playwright.** It speaks CDP directly, so it can't reuse Playwright tests, locators or saved logins.
 - **No iframes or shadow DOM** in its selectors.
-- **Needs a paid voice service** for narration: OpenAI, or Azure OpenAI (supported, not yet tested against a live deployment). Your narration text goes to that service. The voice is AI-generated.
+- **The best voices are paid.** The local voice (Supertonic 3) is free and private but plainer; OpenAI, or Azure OpenAI (supported, not yet tested against a live deployment), sound better and get the text of your narration. Every voice is AI-generated. The listening check needs OpenAI or Azure.
 - **A person or a critic still has to watch.** An agent that writes its own demo can script around a defect. [critic.md](otto/references/critic.md) proposes an independent review of script and video, but that isn't built in yet.
 - **Sign-in:** NTLM has been tested against a stand-in server that does the handshake, but not a real one. The Entra template has been tested for its logic only, against a stand-in page.
 - **A known Chrome oddity:** very rarely, a new tab gets no mouse input. The cause is unknown. The toolkit detects it and opens another tab.
-- **Input is real, but some browser UI isn't:** native date pickers and file choosers don't show in recordings.
+- **Input is real, but some browser UI isn't:** native date pickers don't show in recordings, and there is no file upload yet.
 
 No support is promised, but issues and pull requests are welcome.
 

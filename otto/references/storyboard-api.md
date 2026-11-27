@@ -36,7 +36,7 @@ Selectors: CSS, `text=Exact text` (case-insensitive), chained with `>>` (`[data-
 | Call | Notes |
 |---|---|
 | `click(sel, { dialog?, keepWait? })` | `dialog: { accept: false }` answers the next alert/confirm/prompt the click opens (default OK). `keepWait: true` shows a slow response in full, for a story about the wait itself. |
-| `fill(sel, value)` | Clicks the field, selects existing text, types the value. `''` clears. Values of password fields, and of fields named like pass, pwd, secret or token, stay out of the logs and `timeline.json`. |
+| `fill(sel, value)` | Clicks the field, selects existing text, types the value. `''` clears. Values of password fields, and of fields whose name, id or autocomplete says pass, pwd, secret, token, API key, PIN, OTP, one-time code or card number, stay out of the logs and `timeline.json`. |
 | `type(text)` / `press(key)` | `press` shows a keycap (Enter, Tab, Escape, arrows…). |
 | `select(sel, option)` | Native `<select>`: shows a dropdown stand-in, moves to the option, picks it (by value or label). For custom dropdowns use `click`. |
 | `check(sel, checked = true)` | Clicks only when the state differs. |
@@ -87,5 +87,5 @@ Selectors: CSS, `text=Exact text` (case-insensitive), chained with `>>` (`[data-
 | `record.ts <storyboard> [--dry] [--lang] [--pace] [--port] [--out] [--fps] [--no-render] [--keep-tab]` | Dry run or record + render + review. |
 | `render.ts <video dir>` | Re-render from `work/` (after changing cuts or audio code). |
 | `review.ts <video dir>` | Keyframes, contact sheets, lint findings. |
-| `preview.ts <url> --annotate 'sel::title::text' [--click sel] [--caption text]` | Screenshot of callouts on a live page. |
+| `preview.ts <url> --annotate 'sel::title::text' [--click sel] [--caption text] [--badge] [--tone] [--placement] [--spotlight] [--out] [--port] [--base]` | Screenshot of callouts on a live page. |
 | `changed-ui.ts --repo <repo> [--base] [--app] [--login mod#fn] [--url …]` | Diff → candidate selectors. |

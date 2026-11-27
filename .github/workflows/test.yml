@@ -2,17 +2,23 @@ name: Tests
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        node: ['22.18.0', '24']
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+          node-version: '26'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Homebrew ships the newest ffmpeg release, so an option it drops fails here first.
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg
       # GitHub's Ubuntu images come with Chrome, but don't allow its sandbox.
       - run: node --test --test-reporter=spec --test-concurrency=1 'otto/tests/*.test.ts' 'otto/scripts/lib/*.test.ts'
         env:
-          OTTO_TEST_CHROME_FLAGS: --no-sandbox
+          OTTO_TEST_CHROME_FLAGS: ${{ runner.os == 'Linux' && '--no-sandbox' || '' }}
+          CHROME_BIN: ${{ runner.os == 'macOS' && '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' || 'google-chrome' }}

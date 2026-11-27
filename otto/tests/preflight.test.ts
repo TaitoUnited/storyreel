@@ -37,7 +37,7 @@ test('no Chrome: exit 1, and the fix is a command to run', async () => {
   const r = await run(['--port', '1']);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /FAIL\s+port 1: no Chrome/);
-  assert.match(r.out, /fix: google-chrome --headless=new --remote-debugging-port=1 /);
+  assert.match(r.out, /fix: \S.* --headless=new --remote-debugging-port=1 /);
 });
 
 test('an NTLM app without credentials fails and says what to set', async () => {

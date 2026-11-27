@@ -2,9 +2,9 @@
 
 ## What the toolkit needs
 
-- Node >= 22.18 (built-in WebSocket and TypeScript type stripping), `ffmpeg` and `ffprobe` on PATH. Tested on Node 22.18 and 24.
+- Node 26 LTS or newer (built-in WebSocket and TypeScript type stripping) and `ffmpeg` on PATH. Tested on Node 26 with ffmpeg 8 (Ubuntu) and 9 (Homebrew).
 - A Chrome with remote debugging the toolkit can reach (`--port`, default 9333).
-- For narration: a realtime TTS endpoint (below).
+- For narration: the local voice, or a realtime TTS endpoint (below).
 - A UI skill for the app (`references/ui-skill.md`).
 
 Run `node $OTTO/scripts/preflight.ts --app <url>` first. It checks all of this and gives the fix for each problem.
@@ -28,6 +28,14 @@ google-chrome --headless=new --remote-debugging-port=9333 --user-data-dir="$HOME
   --force-color-profile=srgb --disable-dev-shm-usage about:blank &
 ```
 
+On macOS, start the same Chrome with its full path in place of `google-chrome`:
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --remote-debugging-port=9333 --user-data-dir="$HOME/.cache/otto-chrome" \
+  --window-size=1600,1000 about:blank &
+```
+
 The other flags that Playwright uses for its Chrome (`--allow-pre-commit-input`, PaintHolding off, `--disable-field-trial-config`) made no difference to click delivery in 1,200 timed clicks, so they aren't needed.
 
 Things that can differ from a normal desktop browser:
@@ -44,6 +52,9 @@ A headed Chrome, or one on another machine, can work through the port too, as lo
 | `CDP_PORT` | Chrome's remote debugging port for `record.ts`, `preflight.ts` and the other scripts (default `9333`; `--port` overrides it). |
 | `APP_URL` | The app's address when a storyboard sets no `baseUrl` (default `http://localhost:3000`). |
 | `OTTO_CACHE_DIR` | Where narration clips are cached (default `.cache/` in the skill folder). |
+| `CHROME_BIN` | The Chrome binary the tests start, and the one preflight's fix names (default `google-chrome`). |
+
+`.env.local` is read from the skill folder, then from the current directory. Voice service keys (`OPENAI_*`, `AZURE_TTS_*`, `AZURE_ASR_*`) count only from the skill folder's file or the environment, so a project's own key for its app is never used for narration; preflight names any it left out.
 
 ## Flow scripts
 
@@ -62,17 +73,35 @@ Default model `gpt-realtime-2.1-mini` over the Realtime API (WebSocket). Each li
 
 | Env | Meaning |
 |---|---|
-| `TTS_PROVIDER` | `openai`, `azure` or `none` (auto: openai if `OPENAI_API_KEY`, else azure if `AZURE_TTS_ENDPOINT`/`AZURE_TTS_WS_URL`). |
+| `TTS_PROVIDER` | `openai`, `azure`, `local` or `none` (auto: openai if `OPENAI_API_KEY`, else azure if `AZURE_TTS_ENDPOINT`/`AZURE_TTS_WS_URL`, else local if the `supertonic` command runs). |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI. |
-| `AZURE_TTS_ENDPOINT`, `AZURE_TTS_DEPLOYMENT`, `AZURE_TTS_KEY` | Azure Foundry: `wss://<endpoint>/openai/v1/realtime?model=<deployment>`, header `api-key`. |
+| `AZURE_TTS_ENDPOINT`, `AZURE_TTS_DEPLOYMENT`, `AZURE_TTS_KEY` | Azure Foundry. The endpoint is the resource's `https://` address, such as `https://<resource>.openai.azure.com`; otto connects to the same host over `wss://` at `/openai/v1/realtime?model=<deployment>`, with the key in the `api-key` header. |
 | `AZURE_TTS_WS_URL` | Full realtime WebSocket URL instead of the composed one (API gateways, older `api-version` URLs). |
 | `AZURE_TTS_KEY_HEADER` | Header name for the key when a gateway wants e.g. `x-api-key`. |
 | `AZURE_TTS_API_VERSION` | API version for the non-realtime `TTS_API=speech` path (default `2025-03-01-preview`). |
 | `TTS_MODEL` | Model / deployment name (default `gpt-realtime-2.1-mini`). `gpt-realtime-2.1` also works and needs no other change. Measured on four stories of a practice app, one take per line, at OpenAI's prices: about $0.12 per video against $0.03 for the mini. It speaks Finnish more slowly (about a quarter longer in one story), and it sometimes answers a line instead of reading it (2 of 49 lines in one run; 0 of 49 for the mini), which the checks are there to catch and costs a retake. |
-| `TTS_SPEED`, `TTS_SPEED_EN`, `TTS_SPEED_FI` | Speaking rate. Defaults: English `1.0`, Finnish `0.92`. `TTS_SPEED` sets both; a per-language one wins. |
-| `TTS_VOICE`, `TTS_VOICE_FI`, `TTS_VOICE_EN` | Voice (defaults: Finnish `ash`, English `marin`). The realtime voices are alloy, ash, ballad, cedar, coral, echo, marin, sage, shimmer and verse. Listen to them in Finnish before choosing: with some voices (cedar, alloy, ballad, shimmer) the transcriber writes numbers as digits, so the listening check cannot verify the case of Finnish numbers. |
+| `TTS_SPEED`, `TTS_SPEED_EN`, `TTS_SPEED_FI` | Speaking rate. Defaults: English `1.0`, Finnish `0.92`; with the local voice English `1.05`, Finnish `1.0`. `TTS_SPEED` sets both; a per-language one wins. |
+| `TTS_VOICE`, `TTS_VOICE_FI`, `TTS_VOICE_EN` | Voice (defaults: Finnish `ash`, English `marin`; with the local voice Finnish `M1`, English `F1`, of `F1` to `F5` and `M1` to `M5`). The realtime voices are alloy, ash, ballad, cedar, coral, echo, marin, sage, shimmer and verse. Listen to them in Finnish before choosing: with some voices (cedar, alloy, ballad, shimmer) the transcriber writes numbers as digits, so the listening check cannot verify the case of Finnish numbers. |
 | `TTS_INSTRUCTIONS_FI`, `TTS_INSTRUCTIONS_EN` | Override the narrator instructions. |
 | `TTS_API=speech` | Use the `/audio/speech` endpoint instead (non-realtime TTS deployments). |
+
+### Local voice
+
+With no cloud key set, otto narrates with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) on the machine itself, if its `supertonic` command is installed:
+
+```bash
+pipx install supertonic
+```
+
+The model, about 400 MB, downloads from Hugging Face on first use. It speaks 31 languages, Finnish and English among them, with ten preset voices, and makes a line in a few seconds on a laptop's processor, so nothing leaves the machine and nothing is billed. Its code is under the MIT License and its model under the BigScience Open RAIL-M License, which asks that machine-made speech is not passed off as a person's; otto's videos say that the voice is AI-generated.
+
+| Env | Meaning |
+|---|---|
+| `OTTO_LOCAL_TTS` | Path of the `supertonic` command, when it isn't on PATH. |
+| `TTS_MODEL` | `supertonic-3` (default). |
+| `TTS_LOCAL_STEPS` | Quality steps per line (Supertonic's default `8`; more is slower). |
+
+The listening check stays off with the local voice, since it would send each clip to a transcription service. `TTS_ASR=openai` or `TTS_ASR=azure` turns it on with that service's settings below.
 
 ### Listening check
 
@@ -80,7 +109,7 @@ A voice model's own transcript only echoes its input text, so it cannot tell whe
 
 | Env | Meaning |
 |---|---|
-| `TTS_ASR=off` | Turn the check off. |
+| `TTS_ASR=off` | Turn the check off. With the local voice: `openai` or `azure` turns it on. |
 | `TTS_ASR_MODEL` | Transcription model (OpenAI default `gpt-transcribe`). |
 | `TTS_ASR_PROMPT` | What the transcriber is told: `guided` (an example sentence), `short` (an instruction) or `none`. Default: `short` for models with `4o` or `whisper` in the name, otherwise `guided`. If a guided prompt comes back as the transcript, the check switches to `short` by itself and says so. |
 | `AZURE_ASR_DEPLOYMENT` | Azure Foundry transcription deployment, e.g. `gpt-transcribe` or Azure OpenAI `whisper`. On Azure the check is off until this is set; it needs its own deployment next to the TTS one. |

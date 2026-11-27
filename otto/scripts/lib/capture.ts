@@ -6,10 +6,15 @@ import type { PageSession } from './session.ts';
 
 export type CaptureOpts = { fps: number; width: number; height: number; quality?: number; ffmpeg?: string };
 
+/** H.264 in yuv420p needs an even width and height. */
+export const even = (n: number) => Math.ceil(n / 2) * 2;
+
 export class Capture {
   private s: PageSession;
   private opts: CaptureOpts;
   private ff: ChildProcess | null = null;
+  private exited: Promise<number> = Promise.resolve(0);
+  private dead = false;
   private off: (() => void) | null = null;
   private last: Buffer | null = null;
   private written = 0;
@@ -29,13 +34,20 @@ export class Capture {
   async start(outPath: string) {
     this.outPath = outPath;
     const { fps } = this.opts;
-    this.ff = spawn(this.opts.ffmpeg ?? 'ffmpeg', [
+    const ff = spawn(this.opts.ffmpeg ?? 'ffmpeg', [
       '-hide_banner', '-loglevel', 'error', '-y',
       '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', '-',
-      '-vf', `scale=${this.opts.width}:${this.opts.height}:flags=lanczos,format=yuv420p`,
+      '-vf', `scale=${even(this.opts.width)}:${even(this.opts.height)}:flags=lanczos,format=yuv420p`,
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-r', String(fps), outPath,
     ], { stdio: ['pipe', 'ignore', 'pipe'] });
-    this.ff.stderr!.on('data', (d) => (this.ffErr += String(d)));
+    this.ff = ff;
+    // Whether ffmpeg is missing, exits early or stops reading, the run fails with its message instead of hanging.
+    this.exited = new Promise((resolve) => {
+      ff.once('error', (e) => { this.ffErr += `${e.message}\n`; this.dead = true; resolve(-1); });
+      ff.once('close', (code) => { this.dead = true; resolve(code ?? -1); });
+    });
+    ff.stdin!.on('error', (e) => { this.ffErr += `${e.message}\n`; this.dead = true; });
+    ff.stderr!.on('data', (d) => (this.ffErr += String(d)));
     this.t0 = Date.now();
     this.off = this.s.cdp.on('Page.screencastFrame', (p, sid) => {
       if (sid !== this.s.sessionId) return;
@@ -55,15 +67,21 @@ export class Capture {
   }
 
   private async write(buf: Buffer) {
-    if (!this.ff?.stdin?.writable) return;
-    if (!this.ff.stdin.write(buf)) await new Promise<void>((r) => this.ff!.stdin!.once('drain', () => r()));
+    const stdin = this.ff?.stdin;
+    if (this.dead || !stdin?.writable) return;
+    if (stdin.write(buf)) return;
+    await new Promise<void>((resolve) => {
+      const done = () => { stdin.off('drain', done); this.ff!.off('close', done); resolve(); };
+      stdin.once('drain', done);
+      this.ff!.once('close', done);
+    });
   }
 
   private async onFrame(buf: Buffer, tMs: number) {
     const frameMs = 1000 / this.opts.fps;
     const target = Math.floor(tMs / frameMs);
     if (!this.last) this.last = buf; // fill from 0 with the first frame
-    while (this.written < target) {
+    while (this.written < target && !this.dead) {
       await this.write(this.last);
       this.written++;
     }
@@ -82,9 +100,9 @@ export class Capture {
     await this.queue;
     const frameMs = 1000 / this.opts.fps;
     const target = Math.ceil(end / frameMs);
-    if (this.last) while (this.written < target) { await this.write(this.last); this.written++; }
-    this.ff!.stdin!.end();
-    const code: number = await new Promise((r) => this.ff!.on('close', r));
+    if (this.last) while (this.written < target && !this.dead) { await this.write(this.last); this.written++; }
+    if (!this.dead) this.ff!.stdin!.end();
+    const code = await this.exited;
     if (code !== 0) throw new Error(`ffmpeg capture failed (${code}): ${this.ffErr.slice(-500)}`);
     if (!this.frames) throw new Error('No screencast frames were received. Is the tab visible and painting?');
     return { durationMs: this.written * frameMs, frames: this.frames };

@@ -17,6 +17,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
 export const SLIP_IN_MS = 500;
 /** A wait longer than this is shortened in the video: the viewer sees it start and end, not all of it. */
 const LONG_WAIT_MS = 2000;
+/** Names, ids and autocomplete values of fields whose value stays out of logs: passwords, keys, PINs, one-time codes, card numbers. */
+export const SECRET_FIELD = /pass|pwd|secret|token|api[-_]?key|(^|[^a-z])(pin|otp)([^a-z]|code|$)|one-time-code|cc-(number|csc)|cvc|cvv/i;
 const WAIT_HEAD_MS = 900;
 const WAIT_TAIL_MS = 300;
 const pointInside = (p: { x: number; y: number }, r: Rect) => p.x >= r.x + 1 && p.x <= r.x + r.width - 1 && p.y >= r.y + 1 && p.y <= r.y + r.height - 1;
@@ -254,6 +256,14 @@ export class Demo implements UI {
     // Settle first: a click can start a reload right away (link, form) or after an XHR (location.href = ...).
     const waitStart = this.now();
     await this.s.settle(this.c.pace.settleQuiet, 9000);
+    // A dialog opened after a request (confirm after a save) belongs to this action, not to the next one.
+    if (this.s.navCount === navBefore && (opts.depth ?? 0) < 2) {
+      const late = await this.s.overlay<{ type: string; message: string; defaultValue: string; origin: string }>('takeDialog');
+      if (late) {
+        await this.showDialog(late);
+        return;
+      }
+    }
     if (this.s.navCount > navBefore) await this.onNavigation(navBefore);
     else if (!opts.keepWait) this.trimWait(waitStart);
     if (opts.observe !== false) await sleep(this.c.pace.observe);
@@ -368,8 +378,10 @@ export class Demo implements UI {
       const before = this.s.navCount;
       const res = await this.s.send('Page.navigate', { url: this.s.resolveUrl(url) });
       if (res.errorText) throw new Error(res.errorText);
-      await this.s.waitForNavigation(before, 20000);
-      await this.onNavigation(before);
+      if (res.loaderId) {
+        await this.s.waitForNavigation(before, 20000);
+        await this.onNavigation(before);
+      } else await this.s.settle(this.c.pace.settleQuiet, 9000); // same-document navigation: nothing loads
       await sleep(this.c.pace.observe);
     });
   }
@@ -401,12 +413,12 @@ export class Demo implements UI {
    */
   private async isSecret(selector?: string): Promise<boolean> {
     await this.s.waitFor(selector ?? 'body', { timeout: 3000 }).catch(() => {});
-    return this.s.eval((sel: string | null) => {
+    return this.s.eval((sel: string | null, pattern: string) => {
       // @ts-ignore injected
       const el = (sel ? __find(sel) : document.activeElement) as HTMLInputElement | null;
       if (!el) return sel != null;
-      return el.type === 'password' || /pass|pwd|secret|token/i.test(`${el.name ?? ''} ${el.id ?? ''} ${el.getAttribute('autocomplete') ?? ''}`);
-    }, selector ?? null).catch(() => true);
+      return el.type === 'password' || new RegExp(pattern, 'i').test(`${el.name ?? ''} ${el.id ?? ''} ${el.getAttribute('autocomplete') ?? ''}`);
+    }, selector ?? null, SECRET_FIELD.source).catch(() => true);
   }
 
   async fill(selector: string, value: string) {
@@ -504,11 +516,16 @@ export class Demo implements UI {
   }
 
   async check(selector: string, checked = true) {
-    const cur = await this.s.eval((sel: string) => {
+    const state = () => this.s.eval((sel: string) => {
       // @ts-ignore injected
       return (__find(sel) as HTMLInputElement | null)?.checked ?? null;
     }, selector);
-    if (cur === null) await this.s.waitFor(selector);
+    let cur = await state();
+    if (cur === null) {
+      // Not there yet: read it again once it is, or a box that loads checked would be unchecked.
+      await this.s.waitFor(selector);
+      cur = await state();
+    }
     if (cur !== checked) await this.click(selector);
   }
 

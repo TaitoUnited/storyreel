@@ -6,7 +6,7 @@
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { connectBrowser } from './lib/cdp.ts';
-import { loadEnv, toolkitDir } from './lib/env.ts';
+import { loadEnv, skippedKeys, toolkitDir } from './lib/env.ts';
 import { httpAuthFromEnv, PageSession } from './lib/session.ts';
 import { Tts } from './lib/tts.ts';
 import { join } from 'node:path';
@@ -36,15 +36,13 @@ const causeOf = (e: unknown) => {
 
 // ---------- tools ----------
 console.log('Tools');
-const [major, minor] = process.versions.node.split('.').map(Number);
-if (major > 22 || (major === 22 && minor >= 18)) report('ok', 'Node', process.versions.node);
-else report('FAIL', 'Node', `${process.versions.node} is too old`, 'install Node 22.18 or newer: it runs the toolkit\'s TypeScript directly.');
+const [major] = process.versions.node.split('.').map(Number);
+if (major >= 26) report('ok', 'Node', process.versions.node);
+else report('FAIL', 'Node', `${process.versions.node} is too old`, 'install Node 26 LTS or newer: it runs the toolkit\'s TypeScript directly.');
 
-for (const tool of ['ffmpeg', 'ffprobe']) {
-  const r = spawnSync(tool, ['-version'], { encoding: 'utf8' });
-  if (r.status === 0) report('ok', tool, r.stdout.split('\n')[0].split(' ').slice(0, 3).join(' '));
-  else report('FAIL', tool, 'not found', 'sudo apt install ffmpeg');
-}
+const ff = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
+if (ff.status === 0) report('ok', 'ffmpeg', ff.stdout.split('\n')[0].split(' ').slice(0, 3).join(' '));
+else report('FAIL', 'ffmpeg', 'not found', process.platform === 'darwin' ? 'brew install ffmpeg' : 'sudo apt install ffmpeg');
 const encoders = spawnSync('ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout ?? '';
 if (encoders && !/libx264/.test(encoders)) report('FAIL', 'H.264 encoder', 'this ffmpeg has no libx264', 'install a full ffmpeg build.');
 
@@ -58,8 +56,9 @@ try {
   report('ok', `port ${o.port}`, v.product);
   if (/Headless/.test(v.userAgent)) console.log('      note: the user agent says HeadlessChrome. If a sign-in page or gateway refuses it, start Chrome with --user-agent="..." copied from a normal browser.');
 } catch {
+  const chrome = process.env.CHROME_BIN ?? (process.platform === 'darwin' ? '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"' : 'google-chrome');
   report('FAIL', `port ${o.port}`, 'no Chrome with remote debugging there',
-    `google-chrome --headless=new --remote-debugging-port=${o.port} --user-data-dir="$HOME/.cache/otto-chrome" --window-size=1600,1000 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --force-color-profile=srgb --disable-dev-shm-usage about:blank &`);
+    `${chrome} --headless=new --remote-debugging-port=${o.port} --user-data-dir="$HOME/.cache/otto-chrome" --window-size=1600,1000 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --force-color-profile=srgb --disable-dev-shm-usage about:blank &`);
 }
 
 let session: PageSession | null = null;
@@ -95,9 +94,10 @@ if (session) {
 
 // ---------- voice ----------
 console.log('\nVoice');
-const tts = new Tts(join(toolkitDir, '.cache'));
+const tts = new Tts(process.env.OTTO_CACHE_DIR ?? join(toolkitDir, '.cache'));
+if (skippedKeys.length) console.log(`      note: ${skippedKeys.join(', ')} in this directory's .env.local ${skippedKeys.length > 1 ? 'were' : 'was'} left out: voice service keys are read only from ${join(toolkitDir, '.env.local')} or the environment.`);
 if (tts.provider === 'none') {
-  report('warn', 'narration', 'no voice configured, so videos will be silent with estimated timing', `set OPENAI_API_KEY, or AZURE_TTS_ENDPOINT, AZURE_TTS_DEPLOYMENT and AZURE_TTS_KEY, in ${join(toolkitDir, '.env.local')}`);
+  report('warn', 'narration', 'no voice configured, so videos will be silent with estimated timing', `install the local voice: pipx install supertonic. Or set OPENAI_API_KEY, or AZURE_TTS_ENDPOINT, AZURE_TTS_DEPLOYMENT and AZURE_TTS_KEY, in ${join(toolkitDir, '.env.local')}`);
 } else {
   const where = `${tts.provider}, ${tts.model}, voices fi=${tts.voiceFor('fi').voice} en=${tts.voiceFor('en').voice}`;
   try {
@@ -105,10 +105,13 @@ if (tts.provider === 'none') {
     report('ok', 'narration', where);
   } catch (e) {
     const m = (e as Error).message;
-    report('FAIL', 'narration', `${where}: ${m}`, tlsProblem(m) ? CA_FIX : 'check the endpoint, deployment name and key. Node ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY=1 is set.');
+    report('FAIL', 'narration', `${where}: ${m}`, tts.provider === 'local' ? undefined : tlsProblem(m) ? CA_FIX : 'check the endpoint, deployment name and key. Node ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY=1 is set.');
   }
   if (!tts.asrModel) {
-    report('warn', 'listening check', tts.provider === 'azure' ? 'off: no transcription deployment' : 'off', tts.provider === 'azure' ? 'set AZURE_ASR_DEPLOYMENT to a gpt-transcribe or whisper deployment. Without it a wrong number in the voice goes unnoticed.' : undefined);
+    const why = tts.provider === 'azure' ? 'off: no transcription deployment' : tts.provider === 'local' ? 'off: the local voice keeps audio on this machine' : 'off';
+    const fix = tts.provider === 'azure' ? 'set AZURE_ASR_DEPLOYMENT to a gpt-transcribe or whisper deployment. Without it a wrong number in the voice goes unnoticed.'
+      : tts.provider === 'local' ? 'TTS_ASR=openai (with OPENAI_API_KEY) or TTS_ASR=azure turns it on; the clips are then sent there to be transcribed.' : undefined;
+    report('warn', 'listening check', why, fix);
   } else {
     try {
       await tts.checkTranscription();

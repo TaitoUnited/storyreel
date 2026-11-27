@@ -9,7 +9,7 @@ You write a **storyboard** (a small TypeScript file) that walks through the chan
 
 The video is for reviewers, QA and stakeholders who have not seen the code. It answers: *what changed, where is it, and does each acceptance criterion work?*
 
-Everything runs with plain `node` (>= 22.18, no install) plus `ffmpeg`. Scripts are in `scripts/` next to this file; below, `$OTTO` is this skill's directory.
+Everything runs with plain `node` (26 LTS or newer, no install) plus `ffmpeg`. Scripts are in `scripts/` next to this file; below, `$OTTO` is this skill's directory.
 
 ## Before you start
 

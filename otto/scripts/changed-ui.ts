@@ -10,7 +10,7 @@
 // Chrome on --port and reports which selectors match a visible element there.
 // It is a heuristic starting point: confirm with chrome-devtools-axi snapshot, and add what it misses.
 import { parseArgs } from 'node:util';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { connectBrowser } from './lib/cdp.ts';
 import { loadEnv } from './lib/env.ts';
@@ -35,6 +35,11 @@ const { values: o } = parseArgs({
 
 const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|marko|riot|tag|html?|hbs|handlebars|mustache|njk|twig|erb|haml|php|cshtml|razor|jsp|ejs)$|(pages|views|templates|components)\/.*\.(ts|js)$/;
 const repo = resolve(o.repo!);
+// A base that starts with "-" would reach git as an option, such as --output=<file>.
+if (o.base!.startsWith('-') || spawnSync('git', ['rev-parse', '--verify', '--quiet', `${o.base}^{commit}`], { cwd: repo }).status !== 0) {
+  console.error(`--base ${o.base}: no such branch or commit in ${repo}`);
+  process.exit(1);
+}
 const diff = execFileSync('git', ['diff', '-U0', `${o.base}...HEAD`], { cwd: repo, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 
 type Cand = { selector: string; kind: string; file: string; line: string };

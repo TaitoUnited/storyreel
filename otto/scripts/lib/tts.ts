@@ -8,12 +8,14 @@
 //   TTS_PROVIDER=openai  wss://api.openai.com/v1/realtime?model=<TTS_MODEL>        header Authorization: Bearer OPENAI_API_KEY
 //   TTS_PROVIDER=azure   AZURE_TTS_WS_URL, or {AZURE_TTS_ENDPOINT}/openai/v1/realtime?model={AZURE_TTS_DEPLOYMENT}
 //                        header `api-key: AZURE_TTS_KEY` (AZURE_TTS_KEY_HEADER for API gateways)
+//   TTS_PROVIDER=local   Supertonic 3 on this machine, through its `supertonic` command (OTTO_LOCAL_TTS for another path)
 //   TTS_PROVIDER=none    no audio; durations estimated from word count (dry runs, no key)
-// Default provider: openai when OPENAI_API_KEY is set, else azure when AZURE_TTS_ENDPOINT or AZURE_TTS_WS_URL is set, else none.
+// Default provider: openai when OPENAI_API_KEY is set, else azure when AZURE_TTS_ENDPOINT or AZURE_TTS_WS_URL is set,
+// else local when the supertonic command runs, else none.
 // Clips are stored as 48 kHz mono 16-bit WAV under <cache>/tts/<sha>.wav with a JSON sidecar.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { checkHeard } from './heard.ts';
 import { capPauses } from './pauses.ts';
@@ -41,6 +43,15 @@ const DEFAULT_VOICE: Record<Lang, { voice: string; instructions: string }> = {
       'Tekstissä voi olla käyttöliittymän englanninkielisiä nimiä (esimerkiksi Next, Send order): lausu ne englanniksi sellaisinaan.',
   },
 };
+
+/** Supertonic 3's preset voices are F1-F5 and M1-M5; these were picked to match the cloud defaults' female English and male Finnish voice. */
+const LOCAL_VOICE: Record<Lang, string> = { en: 'F1', fi: 'M1' };
+/** Supertonic reads at 1.05 by default; Finnish a little slower. */
+const LOCAL_SPEED: Record<Lang, number> = { en: 1.05, fi: 1.0 };
+const localCommand = () => process.env.OTTO_LOCAL_TTS ?? 'supertonic';
+/** Does the local voice's command run here? */
+export const localVoiceInstalled = () => spawnSync(localCommand(), ['version'], { stdio: 'ignore' }).status === 0;
+const LOCAL_INSTALL = 'pipx install supertonic (or uv tool install supertonic), then run otto again: the model downloads on first use';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
 
@@ -110,11 +121,13 @@ export const PAUSE_CAP_MS = 400;
 const PACE_FLOOR: Record<Lang, number> = { en: 8.5, fi: 9.5 };
 
 export class Tts {
-  readonly provider: 'openai' | 'azure' | 'none';
+  readonly provider: 'openai' | 'azure' | 'local' | 'none';
   readonly api: 'realtime' | 'speech';
   readonly model: string;
   /** Transcription model for the listening check, or null when it is off / not configured. */
   readonly asrModel: string | null;
+  /** Where the listening check sends the audio. */
+  readonly asrService: 'openai' | 'azure' | null;
   /** What the transcriber is told. Can change during a run, if a guided prompt turns out wrong for the model. */
   asrPrompt: AsrPrompt;
   /** Things about the listening check worth telling the user. */
@@ -129,12 +142,19 @@ export class Tts {
 
   constructor(cacheDir: string) {
     const p = process.env.TTS_PROVIDER as Tts['provider'] | undefined;
-    this.provider = p ?? (process.env.OPENAI_API_KEY ? 'openai' : process.env.AZURE_TTS_ENDPOINT || process.env.AZURE_TTS_WS_URL ? 'azure' : 'none');
+    this.provider = p ?? (process.env.OPENAI_API_KEY ? 'openai'
+      : process.env.AZURE_TTS_ENDPOINT || process.env.AZURE_TTS_WS_URL ? 'azure'
+      : localVoiceInstalled() ? 'local' : 'none');
     this.api = process.env.TTS_API === 'speech' ? 'speech' : 'realtime';
-    this.model = process.env.TTS_MODEL ?? (this.api === 'realtime' ? 'gpt-realtime-2.1-mini' : 'tts-1-hd');
-    // Listening check: on by default with OpenAI; on Azure it needs its own transcription deployment.
-    const asrOff = process.env.TTS_ASR === 'off' || this.provider === 'none' || (this.provider === 'azure' && !process.env.AZURE_ASR_DEPLOYMENT);
-    this.asrModel = asrOff ? null : process.env.TTS_ASR_MODEL ?? (this.provider === 'azure' ? process.env.AZURE_ASR_DEPLOYMENT! : 'gpt-transcribe');
+    this.model = process.env.TTS_MODEL ?? (this.provider === 'local' ? 'supertonic-3' : this.api === 'realtime' ? 'gpt-realtime-2.1-mini' : 'tts-1-hd');
+    // Listening check: on by default with OpenAI; on Azure it needs its own transcription deployment. With the local
+    // voice it is off unless TTS_ASR names a service, since the audio would then leave the machine.
+    const asr = process.env.TTS_ASR;
+    this.asrService = asr === 'off' || this.provider === 'none' ? null
+      : this.provider === 'openai' ? 'openai'
+      : this.provider === 'azure' ? (process.env.AZURE_ASR_DEPLOYMENT ? 'azure' : null)
+      : asr === 'openai' || asr === 'azure' ? asr : null;
+    this.asrModel = !this.asrService ? null : process.env.TTS_ASR_MODEL ?? (this.asrService === 'azure' ? process.env.AZURE_ASR_DEPLOYMENT! : 'gpt-transcribe');
     this.asrPrompt = asrPromptFor(this.asrModel);
     this.dir = join(cacheDir, 'tts');
     mkdirSync(this.dir, { recursive: true });
@@ -146,7 +166,7 @@ export class Tts {
 
   /** Speaking rate: TTS_SPEED_EN / TTS_SPEED_FI, else TTS_SPEED, else the language default. */
   speedFor(lang: Lang) {
-    return Number(process.env[`TTS_SPEED_${lang.toUpperCase()}`] ?? process.env.TTS_SPEED ?? DEFAULT_SPEED[lang]);
+    return Number(process.env[`TTS_SPEED_${lang.toUpperCase()}`] ?? process.env.TTS_SPEED ?? (this.provider === 'local' ? LOCAL_SPEED : DEFAULT_SPEED)[lang]);
   }
 
   /** Is this take clearly slower than the voice's normal pace? */
@@ -159,7 +179,7 @@ export class Tts {
   voiceFor(lang: Lang) {
     const d = DEFAULT_VOICE[lang];
     return {
-      voice: process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE ?? d.voice,
+      voice: process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE ?? (this.provider === 'local' ? LOCAL_VOICE[lang] : d.voice),
       instructions: process.env[`TTS_INSTRUCTIONS_${lang.toUpperCase()}`] ?? d.instructions,
     };
   }
@@ -211,6 +231,9 @@ export class Tts {
 
   /** Can the voice service be reached with these credentials? Opens a session and closes it; nothing is synthesized. */
   checkConnection(timeoutMs = 15000): Promise<void> {
+    if (this.provider === 'local') {
+      return localVoiceInstalled() ? Promise.resolve() : Promise.reject(new Error(`${localCommand()} does not run: ${LOCAL_INSTALL}`));
+    }
     if (this.provider === 'none' || this.api !== 'realtime') return Promise.resolve();
     const { url, headers } = this.auth();
     const ws = new WebSocket(url, { headers } as any);
@@ -264,7 +287,7 @@ export class Tts {
     if (prompt) form.append('prompt', prompt);
     let url: string;
     const headers: Record<string, string> = {};
-    if (this.provider === 'openai') {
+    if (this.asrService === 'openai') {
       url = `${process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1'}/audio/transcriptions`;
       headers.authorization = `Bearer ${process.env.OPENAI_API_KEY}`;
     } else {
@@ -280,9 +303,10 @@ export class Tts {
     }
   }
 
-  /** 24 kHz mono s16le -> 48 kHz WAV; trim leading/trailing silence, short fades so clips never click, long pauses shortened. */
-  private toWav(pcmPath: string, wavPath: string) {
-    const ff = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', pcmPath,
+  /** Raw 24 kHz mono s16le (.pcm) or any audio file -> 48 kHz WAV; trim leading/trailing silence, short fades so clips never click, long pauses shortened. */
+  private toWav(srcPath: string, wavPath: string) {
+    const input = srcPath.endsWith('.pcm') ? ['-f', 's16le', '-ar', '24000', '-ac', '1', '-i', srcPath] : ['-i', srcPath];
+    const ff = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...input,
       '-af', 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.08,afade=t=in:d=0.03,areverse,afade=t=in:d=0.02',
       '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', wavPath]);
     if (ff.status !== 0) throw new Error(`ffmpeg TTS conversion failed: ${ff.stderr}`);
@@ -354,6 +378,21 @@ export class Tts {
     return { pcm: Buffer.from(await res.arrayBuffer()), transcript: text };
   }
 
+  /** The local voice writes the line to `out` as a WAV file. Text goes after `--`, so a line starting with "-" isn't an option. */
+  private localOnce(text: string, lang: Lang, out: string): Promise<void> {
+    const args = ['tts', '-o', out, '--model', this.model, '--lang', lang, '--voice', this.voiceFor(lang).voice, '--speed', String(this.speedFor(lang))];
+    if (process.env.TTS_LOCAL_STEPS) args.push('--steps', process.env.TTS_LOCAL_STEPS);
+    args.push('--', text);
+    return new Promise((resolve, reject) => {
+      const p = spawn(localCommand(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      let said = '';
+      p.stdout!.on('data', (d) => (said += String(d)));
+      p.stderr!.on('data', (d) => (said += String(d)));
+      p.once('error', (e) => reject(new Error(`local voice: ${e.message}. ${LOCAL_INSTALL}`)));
+      p.once('close', (code) => (code === 0 && existsSync(out) ? resolve() : reject(new Error(`local voice failed (${code}): ${said.trim().slice(-300)}`))));
+    });
+  }
+
   /** A clip stored before pauses were shortened gets the same treatment now; its words don't change, so no new check. */
   private capStoredPauses(base: string) {
     const m = JSON.parse(readFileSync(`${base}.json`, 'utf8'));
@@ -405,12 +444,22 @@ export class Tts {
     let lastErr: Error | null = null;
     for (let attempt = 1; attempt <= Tts.MAX_TAKES; attempt++) {
       try {
-        const r = this.api === 'realtime' ? await this.realtimeOnce(text, lang, attempt > 1) : await this.speechOnce(text, lang);
-        this.calls++;
-        if (!r.pcm.length) throw new Error('no audio returned');
         const tryBase = `${base}.try${attempt}`;
-        writeFileSync(`${tryBase}.pcm`, r.pcm);
-        const durationMs = this.toWav(`${tryBase}.pcm`, `${tryBase}.wav`);
+        let src: string;
+        let r: { transcript: string };
+        if (this.provider === 'local') {
+          src = `${tryBase}.src.wav`;
+          await this.localOnce(text, lang, src);
+          r = { transcript: text };
+        } else {
+          const got = this.api === 'realtime' ? await this.realtimeOnce(text, lang, attempt > 1) : await this.speechOnce(text, lang);
+          if (!got.pcm.length) throw new Error('no audio returned');
+          src = `${tryBase}.pcm`;
+          writeFileSync(src, got.pcm);
+          r = got;
+        }
+        this.calls++;
+        const durationMs = this.toWav(src, `${tryBase}.wav`);
         const match = r.transcript ? similarity(text, r.transcript) : 0.5;
         const clip: Clip = { wav: `${tryBase}.wav`, durationMs, cached: false, transcript: r.transcript, match, ...(await listen(`${tryBase}.wav`)) };
         takes++;
@@ -428,12 +477,12 @@ export class Tts {
     if (this.slow(text, best.durationMs, lang)) this.slowLines.push(text);
     // Keep the chosen attempt as the clip; drop the others.
     renameSync(best.wav!, `${base}.wav`);
-    for (let n = 0; n <= Tts.MAX_TAKES; n++) for (const ext of ['pcm', 'wav']) rmSync(`${base}.try${n}.${ext}`, { force: true });
+    for (let n = 0; n <= Tts.MAX_TAKES; n++) for (const ext of ['pcm', 'src.wav', 'wav']) rmSync(`${base}.try${n}.${ext}`, { force: true });
     return save({ ...best, wav: `${base}.wav` }, { takes });
   }
 
   /** Synthesize many lines with limited parallelism (prefetch before recording). */
-  async prefetch(lines: Array<{ text: string; lang: Lang }>, parallel = 4) {
+  async prefetch(lines: Array<{ text: string; lang: Lang }>, parallel = this.provider === 'local' ? 2 : 4) {
     const seen = new Set<string>();
     const todo = lines.filter((l) => !this.cached(l.text, l.lang) && !seen.has(l.text) && seen.add(l.text));
     let i = 0;

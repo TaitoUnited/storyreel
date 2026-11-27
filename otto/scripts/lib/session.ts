@@ -273,6 +273,7 @@ export class PageSession {
     const before = this.navCount;
     const res = await this.send('Page.navigate', { url: this.resolveUrl(url) });
     if (res.errorText) throw new Error(`Navigation to ${url} failed: ${res.errorText}`);
+    if (!res.loaderId) return; // same-document navigation, such as a new #fragment: nothing loads
     await this.waitForNavigation(before, 20000);
   }
 
@@ -354,7 +355,12 @@ export class PageSession {
           if (hidden) return !visible;
           if (!visible) return false;
           if (enabled && ((el as HTMLButtonElement).disabled || el!.getAttribute('aria-disabled') === 'true')) return false;
-          return text ? (el!.innerText ?? (el as HTMLInputElement).value ?? '').includes(text) : true;
+          if (!text) return true;
+          // A form field shows its value, not its innerText (which is '' for an input).
+          const shown = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value
+            : el instanceof HTMLSelectElement ? el.selectedOptions[0]?.text ?? ''
+            : el!.innerText;
+          return (shown ?? '').includes(text);
         }, selector, opts.text ?? null, !!opts.hidden, !!opts.enabled);
         if (ok) return;
       } catch (e) {
