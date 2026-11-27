@@ -30,12 +30,19 @@ function flakyCdp(alive: (sessionId: string, nth: number) => boolean) {
   return cdp;
 }
 
-const pageTargets = async () => (await chrome.cdp.send('Target.getTargets')).targetInfos.filter((t: { type: string }) => t.type === 'page').length;
+const pageIds = async (): Promise<string[]> => (await chrome.cdp.send('Target.getTargets')).targetInfos.filter((t: { type: string }) => t.type === 'page').map((t: { targetId: string }) => t.targetId);
+const pageTargets = async () => (await pageIds()).length;
 /** Chrome can list a tab for a moment after closing it, so give the count up to 2 s to settle. */
 async function settledTargets(want: number) {
   let n = await pageTargets();
   for (let i = 0; i < 20 && n !== want; i++) { await new Promise((r) => setTimeout(r, 100)); n = await pageTargets(); }
   return n;
+}
+/** Tabs opened since `before` that are still open, given up to 2 s to close. A tab the previous test closed may vanish meanwhile. */
+async function settledNewTabs(before: Set<string>) {
+  let left = (await pageIds()).filter((id) => !before.has(id));
+  for (let i = 0; i < 20 && left.length; i++) { await new Promise((r) => setTimeout(r, 100)); left = (await pageIds()).filter((id) => !before.has(id)); }
+  return left;
 }
 
 before(async () => {
@@ -78,10 +85,10 @@ test('a problem that passes with time is told apart from one that belongs to the
 });
 
 test('gives up with a clear instruction, leaving no tabs behind', async () => {
-  const before = await pageTargets();
+  const before = new Set(await pageIds());
   const cdp = flakyCdp(() => false);
   await assert.rejects(PageSession.open(cdp, { baseUrl: server.base, viewport: VIEW, overlaySource: COUNTER, mouseWaitMs: 1000 }), /not delivering mouse input.*Restart Chrome/);
-  assert.equal(await settledTargets(before), before, 'no tabs left behind');
+  assert.deepEqual(await settledNewTabs(before), [], 'no tabs left behind');
 });
 
 test('if the mouse dies later, the click is delivered from inside the page and reported', async () => {
