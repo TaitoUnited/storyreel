@@ -1,9 +1,9 @@
 ---
-name: otto
+name: storyreel
 description: Record a narrated, human-paced demo video (mp4) of an implemented story - visible cursor, highlighted and annotated changes, one chapter per acceptance criterion, captions and TTS voice in the story's language. Runs as its own pass after implementation and e2e testing. Invoke when asked to "make a video of <KEY>", "record the change", "video for QA/review" or "/otto".
 ---
 
-# otto: story videos
+# storyreel: story videos
 
 You write a **storyboard** (a small TypeScript file) that walks through the change the way a person would show it to a colleague. The toolkit plays it at human pace while recording, narrates it, and renders an mp4. You never record while you think: you iterate on the storyboard with fast dry runs, then record in one go.
 

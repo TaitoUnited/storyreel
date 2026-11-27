@@ -5,7 +5,7 @@ description: How to drive the MyApp UI and create test data - page map, stable s
 
 # MyApp UI
 
-<!-- One or two sentences: what the app is, and what kinds of pages it has. See references/ui-skill.md in otto. -->
+<!-- One or two sentences: what the app is, and what kinds of pages it has. See references/ui-skill.md in storyreel. -->
 
 | Page | URL | Tech | Full reload? | Selectors that matter |
 |---|---|---|---|---|

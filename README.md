@@ -1,10 +1,12 @@
-# otto
+# storyreel
 
 Your coding agent implemented a story. Now it shows you that it works: a narrated, human-paced video with one chapter per acceptance criterion, ready to attach to the ticket.
 
 The agent writes a short storyboard, checks it with a fast dry run, and records in one go. The result is a 1080p mp4 of the real app with a visible cursor, marks on what changed, captions, and a voice in the story's language.
 
 It's a **skill for coding agents** plus a small toolkit. Plain Node and ffmpeg, no npm install, and a local voice if you want one.
+
+storyreel is based on [otto](https://github.com/wonna-fi/otto) by Wonna Oy. It keeps otto's `otto/` folder and `OTTO_` settings, so changes made there still merge.
 
 > [!WARNING]
 > **Status: alpha.** So far it has been used on small demo apps, not yet on a production app. See [Limitations](#limitations).
@@ -97,6 +99,6 @@ They start their own headless Chrome and need no API keys.
 
 otto as Wonna Oy published it, and the changes offered back to it in [wonna-fi/otto pull request 2](https://github.com/wonna-fi/otto/pull/2), up to commit 14dc123, are under the MIT License: see [LICENSE-MIT](LICENSE-MIT), whose notice every copy keeps.
 
-Changes made after that commit are under the GNU Affero General Public License, version 3 or later, for code ([LICENSE](LICENSE)), and under Creative Commons Attribution-ShareAlike 4.0 International for documentation ([LICENSE-PROSE](LICENSE-PROSE)). otto as a whole is therefore under AGPL-3.0-or-later.
+Changes made after that commit are under the GNU Affero General Public License, version 3 or later, for code ([LICENSE](LICENSE)), and under Creative Commons Attribution-ShareAlike 4.0 International for documentation ([LICENSE-PROSE](LICENSE-PROSE)). storyreel as a whole is therefore under AGPL-3.0-or-later.
 
 The bundled Archivo SemiCondensed font is under the SIL Open Font License ([OFL.txt](OFL.txt)).

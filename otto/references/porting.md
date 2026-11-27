@@ -75,7 +75,7 @@ Default model `gpt-realtime-2.1-mini` over the Realtime API (WebSocket). Each li
 |---|---|
 | `TTS_PROVIDER` | `openai`, `azure`, `local` or `none` (auto: openai if `OPENAI_API_KEY`, else azure if `AZURE_TTS_ENDPOINT`/`AZURE_TTS_WS_URL`, else local if the `supertonic` command runs). |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI. |
-| `AZURE_TTS_ENDPOINT`, `AZURE_TTS_DEPLOYMENT`, `AZURE_TTS_KEY` | Azure Foundry. The endpoint is the resource's `https://` address, such as `https://<resource>.openai.azure.com`; otto connects to the same host over `wss://` at `/openai/v1/realtime?model=<deployment>`, with the key in the `api-key` header. |
+| `AZURE_TTS_ENDPOINT`, `AZURE_TTS_DEPLOYMENT`, `AZURE_TTS_KEY` | Azure Foundry. The endpoint is the resource's `https://` address, such as `https://<resource>.openai.azure.com`; storyreel connects to the same host over `wss://` at `/openai/v1/realtime?model=<deployment>`, with the key in the `api-key` header. |
 | `AZURE_TTS_WS_URL` | Full realtime WebSocket URL instead of the composed one (API gateways, older `api-version` URLs). |
 | `AZURE_TTS_KEY_HEADER` | Header name for the key when a gateway wants e.g. `x-api-key`. |
 | `AZURE_TTS_API_VERSION` | API version for the non-realtime `TTS_API=speech` path (default `2025-03-01-preview`). |
@@ -87,13 +87,13 @@ Default model `gpt-realtime-2.1-mini` over the Realtime API (WebSocket). Each li
 
 ### Local voice
 
-With no cloud key set, otto narrates with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) on the machine itself, if its `supertonic` command is installed:
+With no cloud key set, storyreel narrates with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) on the machine itself, if its `supertonic` command is installed:
 
 ```bash
 pipx install supertonic
 ```
 
-The model, about 400 MB, downloads from Hugging Face on first use. It speaks 31 languages, Finnish and English among them, with ten preset voices, and makes a line in a few seconds on a laptop's processor, so nothing leaves the machine and nothing is billed. Its code is under the MIT License and its model under the BigScience Open RAIL-M License, which asks that machine-made speech is not passed off as a person's; otto's videos say that the voice is AI-generated.
+The model, about 400 MB, downloads from Hugging Face on first use. It speaks 31 languages, Finnish and English among them, with ten preset voices, and makes a line in a few seconds on a laptop's processor, so nothing leaves the machine and nothing is billed. Its code is under the MIT License and its model under the BigScience Open RAIL-M License, which asks that machine-made speech is not passed off as a person's; storyreel's videos say that the voice is AI-generated.
 
 | Env | Meaning |
 |---|---|

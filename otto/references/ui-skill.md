@@ -2,7 +2,7 @@
 
 Videos and e2e checks drive the app through a **UI skill**: a short description of the app plus flow scripts for signing in, moving around and creating test data. Write it once per app. Without it, every agent has to rediscover the pages, and the storyboards fill up with selectors.
 
-If you already have scripts for the app, start from those (see "Reusing scripts you already have"). The otto repository has a small complete example in `examples/tasks-app/ui-skill`. `templates/ui-skill/` in this skill is a starting point: copy it to where your agent finds skills, and rename it.
+If you already have scripts for the app, start from those (see "Reusing scripts you already have"). The storyreel repository has a small complete example in `examples/tasks-app/ui-skill`. `templates/ui-skill/` in this skill is a starting point: copy it to where your agent finds skills, and rename it.
 
 ## What goes in it
 
