@@ -44,6 +44,21 @@ Things that can differ from a normal desktop browser:
 - **WSL networking:** in WSL's default NAT mode some hosts may not be reachable; `networkingMode=mirrored` in `.wslconfig` can help.
 - **Fonts:** if the app asks for a font this machine lacks (Segoe UI on Linux, for instance), it looks different in the video than for its users. Install it or a close match. The overlay's own fonts are bundled.
 - **User agent:** headless Chrome calls itself `HeadlessChrome`. If a sign-in page or gateway refuses that, add `--user-agent="…"` with a normal browser's value.
+- **Password warning:** after a sign-in with a password that Google's breach check knows, as test passwords such as `demo123` are, Chrome opens a warning over the page. It is not part of the page, so no step can close it, and while it is open clicks don't reach the page and Chrome cancels the page's `confirm` (`references/troubleshooting.md`). It comes only when Google's check answers, so the same run can pass one time and fail the next. `--enable-automation` doesn't keep it away. Turn the check off in the profile before Chrome's first start with it:
+
+  ```bash
+  mkdir -p "$HOME/.cache/otto-chrome/Default" && \
+    echo '{"profile":{"password_manager_leak_detection":false}}' \
+    > "$HOME/.cache/otto-chrome/Default/Preferences"
+  ```
+
+  In a profile Chrome has already used, stop Chrome and set the same key in the file it wrote:
+
+  ```bash
+  jq '.profile.password_manager_leak_detection = false' \
+    "$HOME/.cache/otto-chrome/Default/Preferences" > /tmp/otto-preferences && \
+    mv /tmp/otto-preferences "$HOME/.cache/otto-chrome/Default/Preferences"
+  ```
 
 A headed Chrome, or one on another machine, can work through the port too, as long as its window stays on screen: the screencast only gets frames while the tab paints.
 

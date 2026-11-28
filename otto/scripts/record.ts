@@ -127,6 +127,7 @@ try {
     if (missingAc.length) log(`  ! no chapter for: ${missingAc.join(', ')}`);
     if (unverified.length) log(`  ! chapters without verify(): ${unverified.join(', ')}`);
     if (missingUi.length) log(`  ! changed UI never annotated: ${missingUi.join(', ')}`);
+    for (const n of session.dialogNotes()) log(`  ! ${n}`);
     for (const n of session.clickNotes()) log(`  note: ${n}`);
     for (const n of inputNotes()) log(`  note: ${n}`);
     if (tts.provider === 'none') log('  note: TTS_PROVIDER=none (no OPENAI_API_KEY, AZURE_TTS_* or local voice): the real run will be silent with estimated timing');
@@ -150,7 +151,7 @@ try {
     timeline.durationMs = durationMs;
     timeline.cuts = mergeCuts(timeline.cuts);
     for (const n of tts.asrNotes) log(`  note: ${n}`);
-    (timeline.meta as any).warnings = [...demo.warnings, ...session.startupNotes, ...tts.asrNotes, ...inputNotes(), ...session.clickNotes()];
+    (timeline.meta as any).warnings = [...demo.warnings, ...session.startupNotes, ...tts.asrNotes, ...inputNotes(), ...session.clickNotes(), ...session.dialogNotes()];
     writeFileSync(join(workDir, 'timeline.json'), JSON.stringify(timeline, null, 2));
     const cut = timeline.cuts.reduce((s, c) => s + c.end - c.start, 0);
     log(`\nrecorded ${(durationMs / 1000).toFixed(1)}s (${frames} frames), ${(cut / 1000).toFixed(1)}s cut, ${tts.calls} TTS calls, ${tts.asrCalls} listening checks (${tts.asrModel ?? 'off'})`);
@@ -166,6 +167,7 @@ try {
   exitCode = 1;
   console.error(`\nerror: ${(e as Error).message}`);
   for (const p of session.signInProblems) console.error(`browser sign-in: ${p}`);
+  for (const p of session.dialogNotes()) console.error(`page dialog: ${p}`);
   try {
     await session.send('Page.captureScreenshot', { format: 'png' }).then(({ data }) => {
       writeFileSync(join(workDir, 'failure.png'), Buffer.from(data, 'base64'));

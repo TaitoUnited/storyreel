@@ -1,6 +1,6 @@
 // Test helpers: a throwaway headless Chrome (own port, own temporary profile) and a small page server.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,8 +22,18 @@ export function tempDir(name: string) {
 
 export type TestChrome = { cdp: CdpClient; port: number; proc: ChildProcess; profile: string; close: () => Promise<void> };
 
-export async function startChrome(extraFlags: string[] = []): Promise<TestChrome> {
+/**
+ * passwordWarning: leave on Chrome's warning about a password found in a data breach. The fixtures sign in with such
+ * passwords (demo / demo123), and the warning is a dialog over the page that swallows clicks and cancels the page's own
+ * dialogs. It comes only when Google's leak check answers, which on CI it mostly doesn't (HTTP 429), so with it on a
+ * test fails now and then.
+ */
+export async function startChrome(extraFlags: string[] = [], opts: { passwordWarning?: boolean } = {}): Promise<TestChrome> {
   const profile = mkdtempSync(join(tmpdir(), 'otto-test-chrome-'));
+  if (!opts.passwordWarning) {
+    mkdirSync(join(profile, 'Default'));
+    writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({ profile: { password_manager_leak_detection: false } }));
+  }
   const proc = spawn(process.env.CHROME_BIN ?? 'google-chrome', [
     '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--headless=new',
     '--no-first-run', '--no-default-browser-check', '--window-size=1600,1000',

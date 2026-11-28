@@ -58,6 +58,9 @@ export class PageSession {
   readonly signInProblems: string[] = [];
   /** Answers for native alert/confirm/prompt in fast mode (dry runs, setup). Default: accept. */
   nativeDialogAnswers: Array<{ accept: boolean; value?: string }> = [];
+  /** Native dialogs that were gone before their answer arrived; see dialogNotes(). */
+  private unanswered: Array<{ type: string; message: string }> = [];
+  private chromeSaid = '';
 
   private constructor(cdp: Cdp, sessionId: string, targetId: string, opts: SessionOpts) {
     this.cdp = cdp;
@@ -151,6 +154,7 @@ export class PageSession {
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
+    await send('Log.enable').catch(() => {});
     await send('Page.setBypassCSP', { enabled: true });
     const auth = this.opts.httpAuth === undefined ? httpAuthFromEnv() : this.opts.httpAuth;
     if (auth) await this.answerSignInPrompts(auth);
@@ -231,10 +235,15 @@ export class PageSession {
       }),
       this.cdp.on('Network.loadingFinished', (p, sid) => { if (mine(sid)) this.inflight.delete(p.requestId); }),
       this.cdp.on('Network.loadingFailed', (p, sid) => { if (mine(sid)) this.inflight.delete(p.requestId); }),
-      this.cdp.on('Page.javascriptDialogOpening', (_p, sid) => {
+      this.cdp.on('Page.javascriptDialogOpening', (p, sid) => {
         if (!mine(sid) || !this.autoAcceptNativeDialogs) return;
         const a = this.nativeDialogAnswers.shift() ?? { accept: true };
-        this.send('Page.handleJavaScriptDialog', { accept: a.accept, promptText: a.value }).catch(() => {});
+        this.send('Page.handleJavaScriptDialog', { accept: a.accept, promptText: a.value }).catch((e: Error) => {
+          if (/No dialog is showing/.test(e.message)) this.unanswered.push({ type: p.type, message: p.message });
+        });
+      }),
+      this.cdp.on('Log.entryAdded', (p, sid) => {
+        if (mine(sid) && /suppressed because another browser modal dialog/.test(p.entry.text)) this.chromeSaid = p.entry.text;
       }),
     );
   }
@@ -482,6 +491,20 @@ export class PageSession {
       }
     }
     return notes;
+  }
+
+  /**
+   * One line per alert, confirm or prompt that was gone before it could be answered. Chrome cancels them while a dialog
+   * of its own is open over the tab, and such a dialog keeps input from the page as well. The one met so far is the
+   * warning about a password found in a data breach, which comes only when Google's leak check answers.
+   */
+  dialogNotes(): string[] {
+    return this.unanswered.map((d) => {
+      const dialog = `the page's ${d.type}("${d.message.slice(0, 60)}")`;
+      if (!this.chromeSaid) return `${dialog[0].toUpperCase()}${dialog.slice(1)} closed before it could be answered. Either Chrome closed it by itself, as it does while a dialog of its own is open over the page (references/troubleshooting.md), or another DevTools client answered it.`;
+      return `Chrome closed ${dialog} by itself${d.type === 'alert' ? '' : ', so the app got Cancel'}: a dialog of Chrome's own was open over the page, which keeps clicks from reaching the page too. `
+        + `After a sign-in it is usually Chrome's warning about a password found in a data breach, as common test passwords are (references/troubleshooting.md). Chrome's console: "${this.chromeSaid}"`;
+    });
   }
 
   /** Clicks for which the page had to be nudged (a click that never arrived), for the review. */
