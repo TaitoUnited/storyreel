@@ -1,6 +1,6 @@
 ---
 name: storyreel
-description: Record a narrated, human-paced demo video (mp4) of an implemented story - visible cursor, highlighted and annotated changes, one chapter per acceptance criterion, captions and TTS voice in the story's language. Runs as its own pass after implementation and e2e testing. Invoke when asked to "make a video of <KEY>", "record the change", "video for QA/review" or "/otto".
+description: Record a narrated, human-paced demo video (mp4) of an implemented story - visible cursor, highlighted and annotated changes, one chapter per acceptance criterion, captions and TTS voice in the story's language. Runs as its own pass after implementation and e2e testing. Invoke when asked to "make a video of <KEY>", "record the change", "video for QA/review" or "/storyreel".
 ---
 
 # storyreel: story videos
