@@ -34,6 +34,8 @@ You need Node 26 LTS or newer, ffmpeg and Chrome. The example is a small task li
 
 ```bash
 # 1. Start Chrome and the example app (on macOS, use Chrome's full path, see porting.md)
+[ -e "$HOME/.cache/otto-chrome/Default/Preferences" ] || (mkdir -p "$HOME/.cache/otto-chrome/Default" && \
+  echo '{"profile":{"password_manager_leak_detection":false}}' > "$HOME/.cache/otto-chrome/Default/Preferences")
 google-chrome --headless=new --remote-debugging-port=9333 --user-data-dir="$HOME/.cache/otto-chrome" --window-size=1600,1000 about:blank &
 node examples/tasks-app/server.ts &
 
@@ -44,6 +46,8 @@ node otto/scripts/preflight.ts --app http://localhost:3200
 node otto/scripts/record.ts examples/tasks-app/storyboard.ts --dry
 node otto/scripts/record.ts examples/tasks-app/storyboard.ts
 ```
+
+The first command of step 1 turns off Chrome's check for breached passwords in the new profile. Its warning would open over the page after a sign-in with a password like the example's, and keep clicks from the page ([porting.md](otto/references/porting.md), Starting Chrome).
 
 The video lands in `examples/tasks-app/video.mp4`. For a voice on your own machine, install the local one with `pipx install supertonic`: Finnish and English, nothing sent anywhere. For OpenAI's voices put `OPENAI_API_KEY=...` in `otto/.env.local`, or configure Azure ([porting.md](otto/references/porting.md)). Without a voice the video is silent, with estimated timing.
 
