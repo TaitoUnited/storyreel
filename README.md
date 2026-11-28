@@ -105,4 +105,6 @@ otto as Wonna Oy published it, and the changes offered back to it in [wonna-fi/o
 
 Changes made after that commit are under the GNU Affero General Public License, version 3 or later, for code ([LICENSE](LICENSE)), and under Creative Commons Attribution-ShareAlike 4.0 International for documentation ([LICENSE-PROSE](LICENSE-PROSE)). storyreel as a whole is therefore under AGPL-3.0-or-later.
 
+The `otto/` folder is copied into projects on its own, so it carries the same three texts: [otto/LICENSE](otto/LICENSE), [otto/LICENSE-MIT](otto/LICENSE-MIT) and [otto/LICENSE-PROSE](otto/LICENSE-PROSE).
+
 The bundled Archivo SemiCondensed font is under the SIL Open Font License ([OFL.txt](OFL.txt)).
