@@ -30,7 +30,8 @@ export async function startChrome(extraFlags: string[] = []): Promise<TestChrome
     ...(process.env.OTTO_TEST_CHROME_FLAGS?.split(' ').filter(Boolean) ?? []), ...extraFlags, 'about:blank',
   ], { stdio: 'ignore' });
   let port = 0;
-  for (let i = 0; i < 100 && !port; i++) {
+  // The first Chrome on a fresh CI runner can take more than 10 s to start.
+  for (let i = 0; i < 300 && !port; i++) {
     await sleep(100);
     try { port = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]); } catch {}
   }

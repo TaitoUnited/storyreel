@@ -46,7 +46,7 @@ export class PageSession {
   loading = false;
   navStartedAt = 0;
   loadedAt = 0;
-  private inflight = new Map<string, { url: string; started: number }>();
+  private inflight = new Map<string, { url: string; started: number; loaderId: string }>();
   private offs: Array<() => void> = [];
   /** Called when a full-page navigation starts / finishes loading (used by the recorder for cuts). */
   onNavStart: ((t: number) => void) | null = null;
@@ -216,6 +216,8 @@ export class PageSession {
         this.navCount++;
         this.navStartedAt = pendingStart || Date.now();
         this.onNavStart?.(this.navStartedAt);
+        // A load cancels the old page's requests (a favicon fetch, for one) without a loadingFailed for them.
+        for (const [id, r] of this.inflight) if (r.loaderId !== p.frame.loaderId) this.inflight.delete(id);
       }),
       this.cdp.on('Page.frameStoppedLoading', (p, sid) => {
         if (!mine(sid) || p.frameId !== this.mainFrameId) return;
@@ -225,7 +227,7 @@ export class PageSession {
       }),
       this.cdp.on('Network.requestWillBeSent', (p, sid) => {
         if (!mine(sid) || ignored(p.request.url) || p.type === 'EventSource' || p.type === 'WebSocket') return;
-        this.inflight.set(p.requestId, { url: p.request.url, started: Date.now() });
+        this.inflight.set(p.requestId, { url: p.request.url, started: Date.now(), loaderId: p.loaderId });
       }),
       this.cdp.on('Network.loadingFinished', (p, sid) => { if (mine(sid)) this.inflight.delete(p.requestId); }),
       this.cdp.on('Network.loadingFailed', (p, sid) => { if (mine(sid)) this.inflight.delete(p.requestId); }),
