@@ -1,8 +1,10 @@
 // The preflight must find real problems, say how to fix them, and never print a secret.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { serve, startChrome, type TestChrome } from './helpers.ts';
+import { execFileSync, spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { serve, startChrome, tempDir, type TestChrome } from './helpers.ts';
 
 const script = new URL('../scripts/preflight.ts', import.meta.url).pathname;
 let chrome: TestChrome;
@@ -38,6 +40,19 @@ test('no Chrome: exit 1, and the fix is a command to run', async () => {
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /FAIL\s+port 1: no Chrome/);
   assert.match(r.out, /fix: \S.* --headless=new --remote-debugging-port=1 /);
+});
+
+test('that fix first turns off Chrome\'s password warning in a new profile, and leaves a used profile alone', async () => {
+  const r = await run(['--port', '1']);
+  const beforeChrome = /fix: (\[ -e .+?"\)); /.exec(r.out)?.[1];
+  assert.ok(beforeChrome, r.out);
+  const home = tempDir('home');
+  const prefs = join(home, '.cache', 'otto-chrome', 'Default', 'Preferences');
+  execFileSync('bash', ['-c', beforeChrome], { env: { ...process.env, HOME: home } });
+  assert.equal(JSON.parse(readFileSync(prefs, 'utf8')).profile.password_manager_leak_detection, false);
+  writeFileSync(prefs, '{"used":true}');
+  execFileSync('bash', ['-c', beforeChrome], { env: { ...process.env, HOME: home } });
+  assert.equal(readFileSync(prefs, 'utf8'), '{"used":true}');
 });
 
 test('an NTLM app without credentials fails and says what to set', async () => {

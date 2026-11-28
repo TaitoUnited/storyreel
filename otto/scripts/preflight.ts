@@ -58,7 +58,9 @@ try {
 } catch {
   const chrome = process.env.CHROME_BIN ?? (process.platform === 'darwin' ? '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"' : 'google-chrome');
   report('FAIL', `port ${o.port}`, 'no Chrome with remote debugging there',
-    `${chrome} --headless=new --remote-debugging-port=${o.port} --user-data-dir="$HOME/.cache/otto-chrome" --window-size=1600,1000 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --force-color-profile=srgb --disable-dev-shm-usage about:blank &`);
+    `[ -e "$HOME/.cache/otto-chrome/Default/Preferences" ] || (mkdir -p "$HOME/.cache/otto-chrome/Default" && echo '{"profile":{"password_manager_leak_detection":false}}' > "$HOME/.cache/otto-chrome/Default/Preferences"); `
+    + `${chrome} --headless=new --remote-debugging-port=${o.port} --user-data-dir="$HOME/.cache/otto-chrome" --window-size=1600,1000 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --force-color-profile=srgb --disable-dev-shm-usage about:blank &`);
+  console.log('      note: the first command turns off Chrome\'s check for breached passwords in a new profile. Its warning would open over the page after a sign-in with a common test password, and keep clicks from the page (references/porting.md).');
 }
 
 let session: PageSession | null = null;
