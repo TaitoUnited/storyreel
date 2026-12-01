@@ -1,4 +1,4 @@
-// A video of one story on the example app: node otto/scripts/record.ts examples/tasks-app/storyboard.ts
+// A video of one story on the example app: node src/otto/scripts/record.ts src/examples/tasks-app/storyboard.ts
 // The story is in English; --lang fi records the same video with Finnish narration, cards and notes.
 import { storyboard } from '../../otto/scripts/lib/storyboard.ts';
 import { login } from './ui-skill/scripts/login.ts';

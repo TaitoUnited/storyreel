@@ -1,4 +1,4 @@
-// node --test otto/scripts/lib/pauses.test.ts
+// node --test src/otto/scripts/lib/pauses.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

@@ -20,7 +20,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: brew install ffmpeg
       # GitHub's Ubuntu images come with Chrome, but don't allow its sandbox.
-      - run: node --test --test-reporter=spec --test-concurrency=1 'otto/tests/*.test.ts' 'otto/scripts/lib/*.test.ts'
+      - run: node --test --test-reporter=spec --test-concurrency=1 'src/otto/tests/*.test.ts' 'src/otto/scripts/lib/*.test.ts'
         env:
           OTTO_TEST_CHROME_FLAGS: ${{ runner.os == 'Linux' && '--no-sandbox' || '' }}
           CHROME_BIN: ${{ runner.os == 'macOS' && '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' || 'google-chrome' }}

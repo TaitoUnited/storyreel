@@ -1,6 +1,6 @@
 // A very small task list, to try the toolkit on. Server-rendered, so every action is a full page reload.
 // Keeps everything in memory, and answers a little slowly, like a real server.
-//   node examples/tasks-app/server.ts        # http://localhost:3200, sign in with demo / demo123
+//   node src/examples/tasks-app/server.ts    # http://localhost:3200, sign in with demo / demo123
 import http from 'node:http';
 
 type Task = { id: number; title: string; priority: 'Low' | 'Normal' | 'High' };

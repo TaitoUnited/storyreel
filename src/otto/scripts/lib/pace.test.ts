@@ -1,4 +1,4 @@
-// node --test otto/scripts/lib/pace.test.ts
+// node --test src/otto/scripts/lib/pace.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';

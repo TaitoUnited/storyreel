@@ -6,7 +6,7 @@ The agent writes a short storyboard, checks it with a fast dry run, and records 
 
 It's a **skill for coding agents** plus a small toolkit. Plain Node and ffmpeg, no npm install, and a local voice if you want one.
 
-storyreel is based on [otto](https://github.com/wonna-fi/otto) by Wonna Oy. It keeps otto's `otto/` folder and `OTTO_` settings, so changes made there still merge.
+storyreel is based on [otto](https://github.com/wonna-fi/otto) by Wonna Oy. It keeps otto's folder, as `src/otto/`, and its `OTTO_` settings, so changes made there still merge. With `git config merge.directoryRenames true`, a file otto adds follows its folder here.
 
 > [!WARNING]
 > **Status: alpha.** So far it has been used on small demo apps, not yet on a production app. See [Limitations](#limitations).
@@ -37,19 +37,19 @@ You need Node 26 LTS or newer, ffmpeg and Chrome. The example is a small task li
 [ -e "$HOME/.cache/otto-chrome/Default/Preferences" ] || (mkdir -p "$HOME/.cache/otto-chrome/Default" && \
   echo '{"profile":{"password_manager_leak_detection":false}}' > "$HOME/.cache/otto-chrome/Default/Preferences")
 google-chrome --headless=new --remote-debugging-port=9333 --user-data-dir="$HOME/.cache/otto-chrome" --window-size=1600,1000 about:blank &
-node examples/tasks-app/server.ts &
+node src/examples/tasks-app/server.ts &
 
 # 2. Is everything ready?
-node otto/scripts/preflight.ts --app http://localhost:3200
+node src/otto/scripts/preflight.ts --app http://localhost:3200
 
 # 3. Check the storyboard, then record it
-node otto/scripts/record.ts examples/tasks-app/storyboard.ts --dry
-node otto/scripts/record.ts examples/tasks-app/storyboard.ts
+node src/otto/scripts/record.ts src/examples/tasks-app/storyboard.ts --dry
+node src/otto/scripts/record.ts src/examples/tasks-app/storyboard.ts
 ```
 
-The first command of step 1 turns off Chrome's check for breached passwords in the new profile. Its warning would open over the page after a sign-in with a password like the example's, and keep clicks from the page ([porting.md](otto/references/porting.md), Starting Chrome).
+The first command of step 1 turns off Chrome's check for breached passwords in the new profile. Its warning would open over the page after a sign-in with a password like the example's, and keep clicks from the page ([porting.md](src/otto/references/porting.md), Starting Chrome).
 
-The video lands in `examples/tasks-app/video.mp4`. For a voice on your own machine, install the local one with `pipx install supertonic`: Finnish and English, nothing sent anywhere. For OpenAI's voices put `OPENAI_API_KEY=...` in `otto/.env.local`, or configure Azure ([porting.md](otto/references/porting.md)). Without a voice the video is silent, with estimated timing.
+The video lands in `src/examples/tasks-app/video.mp4`. For a voice on your own machine, install the local one with `pipx install supertonic`: Finnish and English, nothing sent anywhere. For OpenAI's voices put `OPENAI_API_KEY=...` in `src/otto/.env.local`, or configure Azure ([porting.md](src/otto/references/porting.md)). Without a voice the video is silent, with estimated timing.
 
 A storyboard looks like this:
 
@@ -72,11 +72,11 @@ export default storyboard({
 
 ## Using it on your app
 
-1. Copy `otto/` to where your agent finds skills (for example `.claude/skills/` or `.github/skills/`).
-2. Make a UI skill for your app, so the agent knows how to sign in and move around: [references/ui-skill.md](otto/references/ui-skill.md), with a template in `otto/templates/`.
-3. Ask your agent for a video of the story. [SKILL.md](otto/SKILL.md) tells it how.
+1. Copy `src/otto/` to where your agent finds skills (for example `.claude/skills/` or `.github/skills/`).
+2. Make a UI skill for your app, so the agent knows how to sign in and move around: [references/ui-skill.md](src/otto/references/ui-skill.md), with a template in `src/otto/templates/`.
+3. Ask your agent for a video of the story. [SKILL.md](src/otto/SKILL.md) tells it how.
 
-More: [storyboard API](otto/references/storyboard-api.md) · [writing narration](otto/references/writing.md) · [porting and configuration](otto/references/porting.md) · [troubleshooting](otto/references/troubleshooting.md).
+More: [storyboard API](src/otto/references/storyboard-api.md) · [writing narration](src/otto/references/writing.md) · [porting and configuration](src/otto/references/porting.md) · [troubleshooting](src/otto/references/troubleshooting.md).
 
 ## Limitations
 
@@ -84,7 +84,7 @@ More: [storyboard API](otto/references/storyboard-api.md) · [writing narration]
 - **Chromium only, and no Playwright.** It speaks CDP directly, so it can't reuse Playwright tests, locators or saved logins.
 - **No iframes or shadow DOM** in its selectors.
 - **The best voices are paid.** The local voice (Supertonic 3) is free and private but plainer; OpenAI, or Azure OpenAI (supported, not yet tested against a live deployment), sound better and get the text of your narration. Every voice is AI-generated. The listening check needs OpenAI or Azure.
-- **A person or a critic still has to watch.** An agent that writes its own demo can script around a defect. [critic.md](otto/references/critic.md) proposes an independent review of script and video, but that isn't built in yet.
+- **A person or a critic still has to watch.** An agent that writes its own demo can script around a defect. [critic.md](src/otto/references/critic.md) proposes an independent review of script and video, but that isn't built in yet.
 - **Sign-in:** NTLM has been tested against a stand-in server that does the handshake, but not a real one. The Entra template has been tested for its logic only, against a stand-in page.
 - **A known Chrome oddity:** very rarely, a new tab gets no mouse input. The cause is unknown. The toolkit detects it and opens another tab.
 - **Input is real, but some browser UI isn't:** native date pickers don't show in recordings, and there is no file upload yet.
@@ -94,7 +94,7 @@ No support is promised, but issues and pull requests are welcome.
 ## Tests
 
 ```bash
-node --test --test-concurrency=1 'otto/tests/*.test.ts' 'otto/scripts/lib/*.test.ts'
+node --test --test-concurrency=1 'src/otto/tests/*.test.ts' 'src/otto/scripts/lib/*.test.ts'
 ```
 
 They start their own headless Chrome and need no API keys.
@@ -105,6 +105,6 @@ otto as Wonna Oy published it, and the changes offered back to it in [wonna-fi/o
 
 Changes made after that commit are under the GNU Affero General Public License, version 3 or later, for code ([LICENSE](LICENSE)), and under Creative Commons Attribution-ShareAlike 4.0 International for documentation ([LICENSE-PROSE](LICENSE-PROSE)). storyreel as a whole is therefore under AGPL-3.0-or-later.
 
-The `otto/` folder is copied into projects on its own, so it carries the same three texts: [otto/LICENSE](otto/LICENSE), [otto/LICENSE-MIT](otto/LICENSE-MIT) and [otto/LICENSE-PROSE](otto/LICENSE-PROSE).
+The `src/otto/` folder is copied into projects on its own, so it carries the same three texts: [src/otto/LICENSE](src/otto/LICENSE), [src/otto/LICENSE-MIT](src/otto/LICENSE-MIT) and [src/otto/LICENSE-PROSE](src/otto/LICENSE-PROSE).
 
 The bundled Archivo SemiCondensed font is under the SIL Open Font License ([OFL.txt](OFL.txt)).

@@ -1,4 +1,4 @@
-// node --test otto/scripts/lib/heard.test.ts
+// node --test src/otto/scripts/lib/heard.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkHeard, fiNumber } from './heard.ts';

@@ -14,7 +14,7 @@ A task list, server-rendered. **Every action is a full page reload.**
 
 ## Starting it
 
-`node examples/tasks-app/server.ts` (http://localhost:3200). Data lives in memory, until the server stops.
+`node src/examples/tasks-app/server.ts` (http://localhost:3200). Data lives in memory, until the server stops.
 
 ## Signing in
 
