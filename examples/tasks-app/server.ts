@@ -89,4 +89,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT ?? 3200);
-server.listen(port, () => console.log(`Tasks on http://localhost:${port}, sign in with ${USER} / ${PASSWORD}`));
+// Only the built-in account is named: an account from the environment stays out of the log.
+const hint = process.env.APP_USER || process.env.APP_PASSWORD ? '' : ', sign in with demo / demo123';
+server.listen(port, () => console.log(`Tasks on http://localhost:${port}${hint}`));

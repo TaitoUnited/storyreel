@@ -70,6 +70,12 @@ test('a command sent after the connection closed fails at once', async () => {
   await assert.rejects(cdp.send('Browser.getVersion'), /connection closed/);
 });
 
+test('arguments reach the page as they were given, whatever characters they hold', async () => {
+  await s.goto('/');
+  const odd = ['</script><script>', 'a < b', 'line\u2028and\u2029paragraph', 'back\\slash "quoted"', { nested: ['<'] }];
+  assert.deepEqual(await s.eval((...given: unknown[]) => given, ...odd), odd);
+});
+
 test('secret field names', () => {
   for (const name of ['password', 'api_key', 'apiKey', 'pin', 'pin_code', 'otp', 'one-time-code', 'cc-number', 'cvv']) assert.match(name, SECRET_FIELD, name);
   for (const name of ['spinner', 'footprint', 'shipping', 'name', 'email']) assert.doesNotMatch(name, SECRET_FIELD, name);

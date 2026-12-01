@@ -8,6 +8,8 @@ export type Viewport = { width: number; height: number; dpr: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A value as JavaScript source: JSON, with the characters escaped that end a script element or, in old parsers, a line. */
+const literal = (v: unknown) => JSON.stringify(v).replace(/[<\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 export type SessionOpts = {
   baseUrl: string;
@@ -259,7 +261,7 @@ export class PageSession {
   /** Evaluate a function (or expression) in the page. `__find(selector)` is available inside. */
   async eval<T = unknown>(fn: string | ((...args: any[]) => T), ...args: unknown[]): Promise<T> {
     const expression = typeof fn === 'function'
-      ? `(() => { ${FIND_FN}; return (${fn.toString()})(...${JSON.stringify(args)}); })()`
+      ? `(() => { ${FIND_FN}; return (${fn.toString()})(...${literal(args)}); })()`
       : `(() => { ${FIND_FN}; return (${fn}); })()`;
     const res = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
     if (res.exceptionDetails) throw new Error(`eval failed: ${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`);
@@ -268,7 +270,7 @@ export class PageSession {
 
   /** Call a method on the overlay (window.__otto). Returns null if the overlay is not there (e.g. mid-navigation). */
   async overlay<T = unknown>(method: string, ...args: unknown[]): Promise<T | null> {
-    const expression = `window.__otto ? window.__otto.call(${JSON.stringify(method)}, ${JSON.stringify(args)}) : null`;
+    const expression = `window.__otto ? window.__otto.call(${literal(method)}, ${literal(args)}) : null`;
     try {
       const res = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
       if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description ?? res.exceptionDetails.text);

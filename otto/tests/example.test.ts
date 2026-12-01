@@ -43,6 +43,18 @@ test('the example storyboard passes a dry run, with nothing to warn about', asyn
   assert.doesNotMatch(r.out, /demo123/, 'the password is not in the log');
 });
 
+test('the example app names only its built-in account when it starts', async () => {
+  const { APP_USER: _user, APP_PASSWORD: _password, ...clean } = process.env;
+  const firstLine = (env: Record<string, string>) => new Promise<string>((resolve) => {
+    const p = spawn(process.execPath, ['examples/tasks-app/server.ts'], { cwd: root, env: { ...clean, ...env } });
+    p.stdout!.once('data', (d) => { p.kill(); resolve(String(d)); });
+  });
+  assert.match(await firstLine({ PORT: '3292' }), /localhost:3292, sign in with demo \/ demo123/);
+  const own = await firstLine({ PORT: '3293', APP_USER: 'maija', APP_PASSWORD: 'not-for-the-log' });
+  assert.match(own, /Tasks on http:\/\/localhost:3293/);
+  assert.doesNotMatch(own, /not-for-the-log|maija|demo123/);
+});
+
 test('it can run again on the same data, because it creates its own', async () => {
   const r = await record();
   assert.equal(r.code, 0, r.out);
