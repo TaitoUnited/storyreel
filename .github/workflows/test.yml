@@ -1,5 +1,10 @@
 name: Tests
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  # Mondays at 05:17 UTC, so a new Chrome or ffmpeg release that breaks something shows without a push.
+  schedule:
+    - cron: '17 5 * * 1'
 permissions:
   contents: read
 jobs:
@@ -14,6 +19,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
+      # Node runs the TypeScript without checking its types, so they are checked here. Nothing is installed into the checkout.
+      - if: runner.os == 'Linux'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/typecheck" --no-save --no-package-lock --no-fund --no-audit typescript@7.0.2 @types/node@26.6.11
+          "$RUNNER_TEMP/typecheck/node_modules/.bin/tsc" -p src/tsconfig.json --typeRoots "$RUNNER_TEMP/typecheck/node_modules/@types"
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       # Homebrew ships the newest ffmpeg release, so an option it drops fails here first.

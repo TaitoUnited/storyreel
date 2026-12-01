@@ -97,7 +97,7 @@ No support is promised, but issues and pull requests are welcome.
 node --test --test-concurrency=1 'src/otto/tests/*.test.ts' 'src/otto/scripts/lib/*.test.ts'
 ```
 
-They start their own headless Chrome and need no API keys.
+They start their own headless Chrome and need no API keys. On GitHub they also run every Monday, against the newest Chrome and ffmpeg, and the same run checks the types with TypeScript, which Node itself doesn't ([test.yml](.github/workflows/test.yml)).
 
 ## License
 
