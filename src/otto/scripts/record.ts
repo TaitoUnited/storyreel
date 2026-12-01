@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { connectBrowser } from './lib/cdp.ts';
 import { loadEnv, toolkitDir } from './lib/env.ts';
+import { oneLine } from './lib/log.ts';
 import { PageSession } from './lib/session.ts';
 import { overlaySource } from './lib/overlay-source.ts';
 import { FastDriver } from './lib/fast-driver.ts';
@@ -165,9 +166,9 @@ try {
   }
 } catch (e) {
   exitCode = 1;
-  console.error(`\nerror: ${(e as Error).message}`);
-  for (const p of session.signInProblems) console.error(`browser sign-in: ${p}`);
-  for (const p of session.dialogNotes()) console.error(`page dialog: ${p}`);
+  console.error(`\nerror: ${oneLine((e as Error).message)}`);
+  for (const p of session.signInProblems) console.error(`browser sign-in: ${oneLine(p)}`);
+  for (const p of session.dialogNotes()) console.error(`page dialog: ${oneLine(p)}`);
   try {
     await session.send('Page.captureScreenshot', { format: 'png' }).then(({ data }) => {
       writeFileSync(join(workDir, 'failure.png'), Buffer.from(data, 'base64'));

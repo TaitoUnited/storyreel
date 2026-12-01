@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { connectBrowser } from './lib/cdp.ts';
 import { loadEnv, skippedKeys, toolkitDir } from './lib/env.ts';
+import { oneLine } from './lib/log.ts';
 import { httpAuthFromEnv, PageSession } from './lib/session.ts';
 import { Tts } from './lib/tts.ts';
 import { join } from 'node:path';
@@ -23,7 +24,7 @@ const { values: o } = parseArgs({
 let failed = 0;
 const report = (status: 'ok' | 'warn' | 'FAIL', name: string, detail: string, fix?: string) => {
   if (status === 'FAIL') failed++;
-  console.log(`${status.padEnd(4)}  ${name}: ${detail}`);
+  console.log(`${status.padEnd(4)}  ${name}: ${oneLine(detail)}`);
   if (fix) console.log(`      fix: ${fix}`);
 };
 
