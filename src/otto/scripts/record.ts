@@ -83,7 +83,7 @@ const tts = new Tts(process.env.OTTO_CACHE_DIR ?? join(toolkitDir, '.cache'));
 const timeline: Timeline = {
   meta: {
     key: def.story.key, title: pick(def.story.title, lang), lang, pace: paceName, viewport, fps, baseUrl, branch, sha,
-    storyboard: sbPath, recordedAt: new Date().toISOString(), tts: { provider: tts.provider, model: tts.model, voice: tts.voiceFor(lang).voice },
+    storyboard: sbPath, recordedAt: new Date().toISOString(), tts: { provider: tts.provider, model: tts.modelFor(lang), voice: tts.voiceFor(lang).voice },
     acceptance: def.story.acceptance.map((a) => ({ id: a.id, text: pick(a.text, lang) })), changedUi: def.story.changedUi ?? [],
   },
   durationMs: 0, events: [], cuts: [], narration: [], chapters: [],
@@ -151,11 +151,13 @@ try {
     capture = null;
     timeline.durationMs = durationMs;
     timeline.cuts = mergeCuts(timeline.cuts);
-    for (const n of tts.asrNotes) log(`  note: ${n}`);
-    (timeline.meta as any).warnings = [...demo.warnings, ...session.startupNotes, ...tts.asrNotes, ...inputNotes(), ...session.clickNotes(), ...session.dialogNotes()];
+    for (const n of [...tts.asrNotes, ...tts.voiceNotes(lang)]) log(`  note: ${n}`);
+    (timeline.meta as any).warnings = [...demo.warnings, ...session.startupNotes, ...tts.asrNotes, ...tts.voiceNotes(lang), ...inputNotes(), ...session.clickNotes(), ...session.dialogNotes()];
     writeFileSync(join(workDir, 'timeline.json'), JSON.stringify(timeline, null, 2));
     const cut = timeline.cuts.reduce((s, c) => s + c.end - c.start, 0);
     log(`\nrecorded ${(durationMs / 1000).toFixed(1)}s (${frames} frames), ${(cut / 1000).toFixed(1)}s cut, ${tts.calls} TTS calls, ${tts.asrCalls} listening checks (${tts.asrModel ?? 'off'})`);
+    const vox = tts.voxcpmHelper;
+    if (vox?.lines) log(`  VoxCPM on ${oneLine(vox.device)}: model loaded in ${vox.loadSeconds.toFixed(0)} s, ${vox.lines} lines made in ${vox.seconds.toFixed(0)} s`);
     for (const m of tts.mismatches) log(`  ! voice still said something else after retries: heard "${m.transcript.slice(0, 80)}" for "${m.text.slice(0, 80)}"`);
     for (const t of tts.slowLines) log(`  ! every take of this line came out slow, so the best one was kept: "${t.slice(0, 80)}"`);
     if (!o['no-render']) {
@@ -177,6 +179,7 @@ try {
   } catch {}
   if (capture) await capture.stop().catch(() => {});
 } finally {
+  await tts.close();
   if (!o['keep-tab']) await session.close();
   cdp.close();
 }

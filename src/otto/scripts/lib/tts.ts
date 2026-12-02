@@ -8,19 +8,22 @@
 //   TTS_PROVIDER=openai  wss://api.openai.com/v1/realtime?model=<TTS_MODEL>        header Authorization: Bearer OPENAI_API_KEY
 //   TTS_PROVIDER=azure   AZURE_TTS_WS_URL, or {AZURE_TTS_ENDPOINT}/openai/v1/realtime?model={AZURE_TTS_DEPLOYMENT}
 //                        header `api-key: AZURE_TTS_KEY` (AZURE_TTS_KEY_HEADER for API gateways)
-//   TTS_PROVIDER=local   Supertonic 3 on this machine, through its `supertonic` command (OTTO_LOCAL_TTS for another path)
+//   TTS_PROVIDER=local   Supertonic 3 on this machine, through its `supertonic` command (OTTO_LOCAL_TTS for another path).
+//                        TTS_LOCAL_ENGINE_FI / TTS_LOCAL_ENGINE_EN / TTS_LOCAL_ENGINE=voxcpm: VoxCPM2 speaks that language instead (voxcpm.ts)
 //   TTS_PROVIDER=none    no audio; durations estimated from word count (dry runs, no key)
 // Default provider: openai when OPENAI_API_KEY is set, else azure when AZURE_TTS_ENDPOINT or AZURE_TTS_WS_URL is set,
-// else local when the supertonic command runs, else none.
+// else local when the supertonic command runs or a language is set to VoxCPM, else none.
 // Clips are stored as 48 kHz mono 16-bit WAV under <cache>/tts/<sha>.wav with a JSON sidecar.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { checkHeard } from './heard.ts';
 import { capPauses } from './pauses.ts';
+import { checkVoxcpm, VoxcpmHelper, voxcpmHelperId } from './voxcpm.ts';
 
 export type Lang = 'fi' | 'en';
+const LANGS: Lang[] = ['fi', 'en'];
 /** heard*: the independent listening check (a transcription model listens to the clip and compares it with the text). */
 export type Clip = {
   wav: string | null; durationMs: number; cached: boolean; transcript?: string; match?: number;
@@ -52,6 +55,19 @@ const localCommand = () => process.env.OTTO_LOCAL_TTS ?? 'supertonic';
 /** Does the local voice's command run here? */
 export const localVoiceInstalled = () => spawnSync(localCommand(), ['version'], { stdio: 'ignore' }).status === 0;
 const LOCAL_INSTALL = 'pipx install supertonic (or uv tool install supertonic), then run otto again: the model downloads on first use';
+
+/** The local model that speaks a language: TTS_LOCAL_ENGINE_EN / TTS_LOCAL_ENGINE_FI, else TTS_LOCAL_ENGINE, else Supertonic. */
+function localEngine(lang: Lang): 'supertonic' | 'voxcpm' {
+  const own = `TTS_LOCAL_ENGINE_${lang.toUpperCase()}`;
+  const set = process.env[own] ?? process.env.TTS_LOCAL_ENGINE ?? 'supertonic';
+  if (set !== 'supertonic' && set !== 'voxcpm') throw new Error(`${process.env[own] != null ? own : 'TTS_LOCAL_ENGINE'} must be supertonic or voxcpm, not "${set}"`);
+  return set;
+}
+/** VoxCPM's model, and what its voice is called when no reference clip sets it. */
+const VOXCPM_MODEL = 'voxcpm2';
+const VOXCPM_OWN_VOICE = 'the model\'s own';
+/** The first take's seed, so the same line comes out the same again. Each further take gets the next one, or it would repeat the take before it. */
+const VOXCPM_SEED = 42;
 
 const norm = (s: string) => s.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
 
@@ -133,6 +149,9 @@ export class Tts {
   /** Things about the listening check worth telling the user. */
   readonly asrNotes: string[] = [];
   private dir: string;
+  /** VoxCPM's helper process, once a line has needed it. */
+  voxcpmHelper: VoxcpmHelper | null = null;
+  private referenceIds = new Map<string, string>();
   calls = 0;
   asrCalls = 0;
   /** Lines whose spoken transcript still differed from the text after retries. */
@@ -144,7 +163,7 @@ export class Tts {
     const p = process.env.TTS_PROVIDER as Tts['provider'] | undefined;
     this.provider = p ?? (process.env.OPENAI_API_KEY ? 'openai'
       : process.env.AZURE_TTS_ENDPOINT || process.env.AZURE_TTS_WS_URL ? 'azure'
-      : localVoiceInstalled() ? 'local' : 'none');
+      : LANGS.some((l) => localEngine(l) === 'voxcpm') || localVoiceInstalled() ? 'local' : 'none');
     this.api = process.env.TTS_API === 'speech' ? 'speech' : 'realtime';
     this.model = process.env.TTS_MODEL ?? (this.provider === 'local' ? 'supertonic-3' : this.api === 'realtime' ? 'gpt-realtime-2.1-mini' : 'tts-1-hd');
     // Listening check: on by default with OpenAI; on Azure it needs its own transcription deployment. With the local
@@ -164,8 +183,15 @@ export class Tts {
   /** A take is kept without trying again when the transcriber heard it right (numbers exact, words at least 90 %) and it isn't too slow. */
   goodTake(c: Clip, text: string, lang: Lang) { return !!c.heardOk && (c.heardMatch ?? 0) >= 0.9 && !this.slow(text, c.durationMs, lang); }
 
-  /** Speaking rate: TTS_SPEED_EN / TTS_SPEED_FI, else TTS_SPEED, else the language default. */
+  /** Does VoxCPM speak this language? */
+  private voxcpm(lang: Lang) { return this.provider === 'local' && localEngine(lang) === 'voxcpm'; }
+
+  /** The model that speaks this language. */
+  modelFor(lang: Lang) { return this.voxcpm(lang) ? VOXCPM_MODEL : this.model; }
+
+  /** Speaking rate: TTS_SPEED_EN / TTS_SPEED_FI, else TTS_SPEED, else the language default. VoxCPM has no speed setting, so its rate is always 1. */
   speedFor(lang: Lang) {
+    if (this.voxcpm(lang)) return 1;
     return Number(process.env[`TTS_SPEED_${lang.toUpperCase()}`] ?? process.env.TTS_SPEED ?? (this.provider === 'local' ? LOCAL_SPEED : DEFAULT_SPEED)[lang]);
   }
 
@@ -178,10 +204,41 @@ export class Tts {
 
   voiceFor(lang: Lang) {
     const d = DEFAULT_VOICE[lang];
+    const set = process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE;
     return {
-      voice: process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE ?? (this.provider === 'local' ? LOCAL_VOICE[lang] : d.voice),
+      voice: this.voxcpm(lang) ? this.reference(lang) ?? VOXCPM_OWN_VOICE : set ?? (this.provider === 'local' ? LOCAL_VOICE[lang] : d.voice),
       instructions: process.env[`TTS_INSTRUCTIONS_${lang.toUpperCase()}`] ?? d.instructions,
     };
+  }
+
+  /** VoxCPM's reference voice: the voice setting when it names a wav file. Any other value is another engine's voice name. */
+  private reference(lang: Lang) {
+    const set = process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE;
+    return set && /\.wav$/i.test(set) ? resolve(set) : null;
+  }
+
+  /** The reference voice by its contents, so another clip under the same name is another voice. */
+  private referenceId(lang: Lang) {
+    const ref = this.reference(lang);
+    if (!ref) return '';
+    let id = this.referenceIds.get(ref);
+    if (!id) {
+      if (!existsSync(ref)) throw new Error(`VoxCPM's reference voice ${ref} does not exist. A value in .env.local is taken as written, so ~ is not the home directory there.`);
+      id = createHash('sha256').update(readFileSync(ref)).digest('hex').slice(0, 16);
+      this.referenceIds.set(ref, id);
+    }
+    return id;
+  }
+
+  /** What the review should say about the voice, since no check here can hear it. */
+  voiceNotes(lang: Lang) {
+    if (!this.voxcpm(lang)) return [];
+    const L = lang.toUpperCase();
+    const notes: string[] = [];
+    if (!this.reference(lang)) notes.push(`VoxCPM spoke without a reference voice, so its voice can change from one line to the next: listen to the whole video, or set TTS_VOICE_${L} to a wav file of the voice to keep`);
+    const speed = [`TTS_SPEED_${L}`, 'TTS_SPEED'].find((k) => process.env[k] != null);
+    if (speed) notes.push(`${speed} is set, but VoxCPM has no speed setting: it spoke at its own pace`);
+    return notes;
   }
 
   /** Rough speaking time, used when there is no audio (provider none, dry runs). */
@@ -191,6 +248,9 @@ export class Tts {
   }
 
   key(text: string, lang: Lang) {
+    if (this.voxcpm(lang)) {
+      return createHash('sha256').update([this.provider, 'voxcpm', voxcpmHelperId(), this.referenceId(lang), text].join('\u0000')).digest('hex').slice(0, 24);
+    }
     const v = this.voiceFor(lang);
     return createHash('sha256').update([this.provider, this.api, this.model, v.voice, v.instructions, String(this.speedFor(lang)), text].join('\u0000')).digest('hex').slice(0, 24);
   }
@@ -232,7 +292,12 @@ export class Tts {
   /** Can the voice service be reached with these credentials? Opens a session and closes it; nothing is synthesized. */
   checkConnection(timeoutMs = 15000): Promise<void> {
     if (this.provider === 'local') {
-      return localVoiceInstalled() ? Promise.resolve() : Promise.reject(new Error(`${localCommand()} does not run: ${LOCAL_INSTALL}`));
+      try {
+        for (const l of LANGS) if (this.voxcpm(l)) { checkVoxcpm(); this.referenceId(l); }
+      } catch (e) {
+        return Promise.reject(e);
+      }
+      return LANGS.every((l) => this.voxcpm(l)) || localVoiceInstalled() ? Promise.resolve() : Promise.reject(new Error(`${localCommand()} does not run: ${LOCAL_INSTALL}`));
     }
     if (this.provider === 'none' || this.api !== 'realtime') return Promise.resolve();
     const { url, headers } = this.auth();
@@ -393,6 +458,19 @@ export class Tts {
     });
   }
 
+  /** VoxCPM's helper writes the line to `out` as a WAV file. It starts with the first line and stays until close(). */
+  private async voxcpmOnce(text: string, lang: Lang, out: string, take: number) {
+    this.referenceId(lang);
+    this.voxcpmHelper ??= new VoxcpmHelper();
+    await this.voxcpmHelper.speak({ text, lang, out, ref: this.reference(lang) ?? undefined, seed: VOXCPM_SEED + take - 1 });
+    if (!existsSync(out)) throw new Error('VoxCPM voice: the helper wrote no file');
+  }
+
+  /** Stop what the voice keeps running: VoxCPM's helper holds the model in memory until then. */
+  async close() {
+    await this.voxcpmHelper?.close();
+  }
+
   /** A clip stored before pauses were shortened gets the same treatment now; its words don't change, so no new check. */
   private capStoredPauses(base: string) {
     const m = JSON.parse(readFileSync(`${base}.json`, 'utf8'));
@@ -413,8 +491,8 @@ export class Tts {
       writeFileSync(`${base}.json`, JSON.stringify({
         durationMs: c.durationMs, text, transcript: c.transcript, match: c.match != null ? Number(c.match.toFixed(3)) : undefined,
         heard: c.heard, heardMatch: c.heardMatch != null ? Number(c.heardMatch.toFixed(3)) : undefined, heardOk: c.heardOk, heardProblems: c.heardProblems,
-        heardChecked: this.asrModel ?? undefined, lang, provider: this.provider, api: this.api, model: this.model, voice,
-        speed: this.speedFor(lang), pausesCappedMs: PAUSE_CAP_MS, slow: this.slow(text, c.durationMs, lang) || undefined, ...extra,
+        heardChecked: this.asrModel ?? undefined, lang, provider: this.provider, api: this.api, model: this.modelFor(lang), voice,
+        speed: this.voxcpm(lang) ? undefined : this.speedFor(lang), pausesCappedMs: PAUSE_CAP_MS, slow: this.slow(text, c.durationMs, lang) || undefined, ...extra,
       }, null, 2));
       return c;
     };
@@ -449,7 +527,7 @@ export class Tts {
         let r: { transcript: string };
         if (this.provider === 'local') {
           src = `${tryBase}.src.wav`;
-          await this.localOnce(text, lang, src);
+          await (this.voxcpm(lang) ? this.voxcpmOnce(text, lang, src, takes + 1) : this.localOnce(text, lang, src));
           r = { transcript: text };
         } else {
           const got = this.api === 'realtime' ? await this.realtimeOnce(text, lang, attempt > 1) : await this.speechOnce(text, lang);

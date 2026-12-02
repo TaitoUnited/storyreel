@@ -9,7 +9,7 @@ import { connectBrowser } from './lib/cdp.ts';
 import { loadEnv, skippedKeys, toolkitDir } from './lib/env.ts';
 import { oneLine } from './lib/log.ts';
 import { httpAuthFromEnv, PageSession } from './lib/session.ts';
-import { Tts } from './lib/tts.ts';
+import { Tts, type Lang } from './lib/tts.ts';
 import { join } from 'node:path';
 
 loadEnv();
@@ -102,7 +102,8 @@ if (skippedKeys.length) console.log(`      note: ${skippedKeys.join(', ')} in th
 if (tts.provider === 'none') {
   report('warn', 'narration', 'no voice configured, so videos will be silent with estimated timing', `install the local voice: pipx install supertonic. Or set OPENAI_API_KEY, or AZURE_TTS_ENDPOINT, AZURE_TTS_DEPLOYMENT and AZURE_TTS_KEY, in ${join(toolkitDir, '.env.local')}`);
 } else {
-  const where = `${tts.provider}, ${tts.model}, voices fi=${tts.voiceFor('fi').voice} en=${tts.voiceFor('en').voice}`;
+  const [fi, en] = (['fi', 'en'] as Lang[]).map((l) => tts.modelFor(l));
+  const where = `${tts.provider}, ${fi === en ? fi : `${fi} for fi and ${en} for en`}, voices fi=${tts.voiceFor('fi').voice} en=${tts.voiceFor('en').voice}`;
   try {
     await tts.checkConnection();
     report('ok', 'narration', where);

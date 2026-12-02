@@ -88,15 +88,15 @@ Default model `gpt-realtime-2.1-mini` over the Realtime API (WebSocket). Each li
 
 | Env | Meaning |
 |---|---|
-| `TTS_PROVIDER` | `openai`, `azure`, `local` or `none` (auto: openai if `OPENAI_API_KEY`, else azure if `AZURE_TTS_ENDPOINT`/`AZURE_TTS_WS_URL`, else local if the `supertonic` command runs). |
+| `TTS_PROVIDER` | `openai`, `azure`, `local` or `none` (auto: openai if `OPENAI_API_KEY`, else azure if `AZURE_TTS_ENDPOINT`/`AZURE_TTS_WS_URL`, else local if the `supertonic` command runs or a language is set to VoxCPM2). |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI. |
 | `AZURE_TTS_ENDPOINT`, `AZURE_TTS_DEPLOYMENT`, `AZURE_TTS_KEY` | Azure Foundry. The endpoint is the resource's `https://` address, such as `https://<resource>.openai.azure.com`; storyreel connects to the same host over `wss://` at `/openai/v1/realtime?model=<deployment>`, with the key in the `api-key` header. |
 | `AZURE_TTS_WS_URL` | Full realtime WebSocket URL instead of the composed one (API gateways, older `api-version` URLs). |
 | `AZURE_TTS_KEY_HEADER` | Header name for the key when a gateway wants e.g. `x-api-key`. |
 | `AZURE_TTS_API_VERSION` | API version for the non-realtime `TTS_API=speech` path (default `2025-03-01-preview`). |
 | `TTS_MODEL` | Model / deployment name (default `gpt-realtime-2.1-mini`). `gpt-realtime-2.1` also works and needs no other change. Measured on four stories of a practice app, one take per line, at OpenAI's prices: about $0.12 per video against $0.03 for the mini. It speaks Finnish more slowly (about a quarter longer in one story), and it sometimes answers a line instead of reading it (2 of 49 lines in one run; 0 of 49 for the mini), which the checks are there to catch and costs a retake. |
-| `TTS_SPEED`, `TTS_SPEED_EN`, `TTS_SPEED_FI` | Speaking rate. Defaults: English `1.0`, Finnish `0.92`; with the local voice English `1.05`, Finnish `1.0`. `TTS_SPEED` sets both; a per-language one wins. |
-| `TTS_VOICE`, `TTS_VOICE_FI`, `TTS_VOICE_EN` | Voice (defaults: Finnish `ash`, English `marin`; with the local voice Finnish `M1`, English `F1`, of `F1` to `F5` and `M1` to `M5`). The realtime voices are alloy, ash, ballad, cedar, coral, echo, marin, sage, shimmer and verse. Listen to them in Finnish before choosing: with some voices (cedar, alloy, ballad, shimmer) the transcriber writes numbers as digits, so the listening check cannot verify the case of Finnish numbers. |
+| `TTS_SPEED`, `TTS_SPEED_EN`, `TTS_SPEED_FI` | Speaking rate. Defaults: English `1.0`, Finnish `0.92`; with the local voice English `1.05`, Finnish `1.0`. `TTS_SPEED` sets both; a per-language one wins. VoxCPM2 has no speed setting, so for its language these do nothing. |
+| `TTS_VOICE`, `TTS_VOICE_FI`, `TTS_VOICE_EN` | Voice (defaults: Finnish `ash`, English `marin`; with the local voice Finnish `M1`, English `F1`, of `F1` to `F5` and `M1` to `M5`; with VoxCPM2 a wav file of the voice to speak in). The realtime voices are alloy, ash, ballad, cedar, coral, echo, marin, sage, shimmer and verse. Listen to them in Finnish before choosing: with some voices (cedar, alloy, ballad, shimmer) the transcriber writes numbers as digits, so the listening check cannot verify the case of Finnish numbers. |
 | `TTS_INSTRUCTIONS_FI`, `TTS_INSTRUCTIONS_EN` | Override the narrator instructions. |
 | `TTS_API=speech` | Use the `/audio/speech` endpoint instead (non-realtime TTS deployments). |
 
@@ -117,6 +117,31 @@ The model, about 400 MB, downloads from Hugging Face on first use. It speaks 31 
 | `TTS_LOCAL_STEPS` | Quality steps per line (Supertonic's default `8`; more is slower). |
 
 The listening check stays off with the local voice, since it would send each clip to a transcription service. `TTS_ASR=openai` or `TTS_ASR=azure` turns it on with that service's settings below.
+
+#### VoxCPM2 for a language
+
+[VoxCPM2](https://github.com/OpenBMB/VoxCPM) can speak a language in Supertonic's place: `TTS_LOCAL_ENGINE_FI=voxcpm` gives it Finnish and leaves English as it was. In a comparison by ear of Finnish samples it was picked over Supertonic's `M1`, whose pauses sounded artificial.
+
+| Env | Meaning |
+|---|---|
+| `TTS_LOCAL_ENGINE`, `TTS_LOCAL_ENGINE_FI`, `TTS_LOCAL_ENGINE_EN` | `supertonic` (default) or `voxcpm`. `TTS_LOCAL_ENGINE` sets both languages; a per-language one wins. |
+| `OTTO_VOXCPM_PYTHON` | The Python of an environment that has the `voxcpm` package, such as `/path/to/venv/bin/python`. Nothing is guessed: without it a run stops and says what to set. |
+| `TTS_VOICE_FI`, `TTS_VOICE_EN`, `TTS_VOICE` | A wav file of the reference voice: every line is spoken in the voice of that clip. Any other value, such as Supertonic's `M1`, is no reference. |
+
+`.env.local` takes a value as written: `~` and `$HOME` are not expanded there, so give full paths.
+
+Install VoxCPM as its README says, into a Python environment of its own. storyreel starts one helper, `scripts/voxcpm-speak.py`, with that Python on the first line that needs the model, sends it one line at a time, and ends it when the run ends. The helper loads revision `7936080b` of `openbmb/VoxCPM2` from the Hugging Face cache, about 5 GB, and asks `huggingface_hub` to download it when it is not all there. Here the weights were in the cache already, so that download has not been run from storyreel.
+
+**Set a reference voice.** Without one the model picks a voice for each line. Three Finnish lines made here with no reference and the same seed had median pitches of 94, 133 and 227 Hz. With a reference clip, the six lines of one video had 176 to 193 Hz, against 209 Hz for the clip itself. A video made without a reference gets a review warning that says so. The setup tested here uses a 16-second clip that the model made in its own voice. A clip of a person clones that person's voice, so use only a voice you may use.
+
+What differs from Supertonic:
+
+- **No speed setting.** VoxCPM2 reads at its own pace, and the review warns when `TTS_SPEED` is set for its language. With the reference clip its Finnish ran at 11 to 14 letters a second, about the pace of the cloud voices, so the same limit for a slow take applies. A slow take is made again with the next seed.
+- **Time and memory.** Measured with voxcpm 2.0.3 on Python 3.15 and torch 2.15 (`mps`), on an Apple M5 with 24 GB of memory: the model loaded in 16 s and the six lines of a video, 33 s of speech, took 72 s to make, while the helper held 12 GB of memory, 14 GB at its peak. On the same machine while it was busy and swapping, loading took 31 s and ten lines, 41 s of speech, took 234 s. Make the lines before the recording, which the dry run's narration list does (SKILL.md, step 5): a line made during the recording is cut out of the video, but the wait is as long.
+- **Its own settings.** `TTS_MODEL` and `TTS_LOCAL_STEPS` are Supertonic's. The helper holds VoxCPM2's: 10 steps, guidance 2.0, no text normalisation, no denoiser.
+- **Parentheses.** VoxCPM's own command line passes a voice description as text in parentheses before the line, so a narration line that starts with a parenthesis may be taken as one.
+
+The `voxcpm` package's metadata names the Apache License 2.0. Read the model's own terms in its README and model card before using it.
 
 ### Listening check
 
@@ -140,7 +165,7 @@ A voice model's own transcript only echoes its input text, so it cannot tell whe
 
 `gpt-4o-transcribe` works, with two costs. It often writes Finnish numbers as digits, and digits carry no case, so review warns about those lines and someone should listen to them. And it fails good lines now and then, which costs retakes. Don't use `TTS_ASR_PROMPT=guided` with it: on short clips it repeats the prompt or translates the line.
 
-Clips are cached in the skill folder's `.cache/tts/` by provider, model, voice, instructions and text, so re-recording only pays for changed lines.
+Clips are cached in the skill folder's `.cache/tts/` by provider, model, voice, instructions and text, so re-recording only pays for changed lines. VoxCPM2's clips are cached by the helper script and the contents of the reference clip instead, so a clip of one local engine or voice is never used for another.
 
 ## Your own look
 
