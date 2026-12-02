@@ -8,6 +8,7 @@ import type { PageSession, Rect } from './session.ts';
 import type { Capture } from './capture.ts';
 import type { Cut, Timeline, TimelineEvent } from './timeline.ts';
 import { checkFilled, deleteSelection, FastDriver, KEYS, optionIndex, pressKey, selectField, setSelect, type UI, type WaitOpts } from './fast-driver.ts';
+import { showsLink } from './links.ts';
 import { readingMs, type Pace } from './pacing.ts';
 import { Tts, type Lang } from './tts.ts';
 import { LABELS, pick, pickRaw, spoken as spokenForm, written, type Localized, type Story } from './storyboard.ts';
@@ -337,13 +338,14 @@ export class Demo implements UI {
 
   /** href of a plain link that should open another page, or null. */
   private async linkTarget(selector: string): Promise<string | null> {
-    return this.s.eval((sel: string) => {
+    const found = await this.s.eval((sel: string) => {
       // @ts-ignore injected
       const el = __find(sel) as HTMLElement | null;
       const a = el?.closest('a[href]') as HTMLAnchorElement | null;
       if (!a || a.target === '_blank' || /^(javascript|data|vbscript):/i.test(a.href) || a.getAttribute('href')!.startsWith('#')) return null;
-      return a.href === location.href ? null : a.href;
+      return [a.href, location.href];
     }, selector).catch(() => null);
+    return found && !showsLink(found[1], found[0]) ? found[0] : null;
   }
 
   private typeDelay(ch: string) {
@@ -401,7 +403,7 @@ export class Demo implements UI {
       const link = await this.linkTarget(selector);
       await this.s.click(pt.x, pt.y);
       await this.afterAction(navBefore, { observe: opts.observe, keepWait: opts.keepWait });
-      if (link && this.s.navCount === navBefore && (await this.s.eval(() => location.href)) !== link) {
+      if (link && this.s.navCount === navBefore && !showsLink(await this.s.eval(() => location.href), link)) {
         throw new Error(`clicking the link to ${link} did not open it (the click did not reach the link, or the page cancelled it)`);
       }
     });
