@@ -69,7 +69,7 @@ A headed Chrome, or one on another machine, can work through the port too, as lo
 | `OTTO_CACHE_DIR` | Where narration clips are cached (default `.cache/` in the skill folder). |
 | `CHROME_BIN` | The Chrome binary the tests start, and the one preflight's fix names (default `google-chrome`). |
 
-`.env.local` is read from the skill folder, then from the current directory. Voice service keys (`OPENAI_*`, `AZURE_TTS_*`, `AZURE_ASR_*`) count only from the skill folder's file or the environment, so a project's own key for its app is never used for narration; preflight names any it left out.
+`.env.local` is read from the skill folder, then from the current directory. Voice service keys (`OPENAI_*`) count only from the skill folder's file or the environment, so a project's own key for its app is never used for narration; preflight names any it left out.
 
 ## Flow scripts
 
@@ -91,17 +91,13 @@ Default model `gpt-realtime-2.1-mini` over the Realtime API (WebSocket). Each li
 
 | Env | Meaning |
 |---|---|
-| `TTS_PROVIDER` | `openai`, `azure`, `local` or `none` (auto: openai if `OPENAI_API_KEY`, else azure if `AZURE_TTS_ENDPOINT`/`AZURE_TTS_WS_URL`, else local if the `supertonic` command runs or a language is set to VoxCPM2). |
+| `TTS_PROVIDER` | `openai`, `local` or `none` (auto: openai if `OPENAI_API_KEY`, else local if the `supertonic` command runs or a language is set to VoxCPM2). |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI. |
-| `AZURE_TTS_ENDPOINT`, `AZURE_TTS_DEPLOYMENT`, `AZURE_TTS_KEY` | Azure Foundry. The endpoint is the resource's `https://` address, such as `https://<resource>.openai.azure.com`; storyreel connects to the same host over `wss://` at `/openai/v1/realtime?model=<deployment>`, with the key in the `api-key` header. |
-| `AZURE_TTS_WS_URL` | Full realtime WebSocket URL instead of the composed one (API gateways, older `api-version` URLs). |
-| `AZURE_TTS_KEY_HEADER` | Header name for the key when a gateway wants e.g. `x-api-key`. |
-| `AZURE_TTS_API_VERSION` | API version for the non-realtime `TTS_API=speech` path (default `2025-03-01-preview`). |
-| `TTS_MODEL` | Model / deployment name (default `gpt-realtime-2.1-mini`). `gpt-realtime-2.1` also works and needs no other change. Measured on four stories of a practice app, one take per line, at OpenAI's prices: about $0.12 per video against $0.03 for the mini. It speaks Finnish more slowly (about a quarter longer in one story), and it sometimes answers a line instead of reading it (2 of 49 lines in one run; 0 of 49 for the mini), which the checks are there to catch and costs a retake. |
+| `TTS_MODEL` | Model (default `gpt-realtime-2.1-mini`). `gpt-realtime-2.1` also works and needs no other change. Measured on four stories of a practice app, one take per line, at OpenAI's prices: about $0.12 per video against $0.03 for the mini. It speaks Finnish more slowly (about a quarter longer in one story), and it sometimes answers a line instead of reading it (2 of 49 lines in one run; 0 of 49 for the mini), which the checks are there to catch and costs a retake. |
 | `TTS_SPEED`, `TTS_SPEED_EN`, `TTS_SPEED_FI` | Speaking rate. Defaults: English `1.0`, Finnish `0.92`; with the local voice English `1.05`, Finnish `1.0`. `TTS_SPEED` sets both; a per-language one wins. VoxCPM2 has no speed setting, so for its language these do nothing. |
 | `TTS_VOICE`, `TTS_VOICE_FI`, `TTS_VOICE_EN` | Voice (defaults: Finnish `ash`, English `marin`; with the local voice Finnish `M1`, English `F1`, of `F1` to `F5` and `M1` to `M5`; with VoxCPM2 a wav file of the voice to speak in). The realtime voices are alloy, ash, ballad, cedar, coral, echo, marin, sage, shimmer and verse. Listen to them in Finnish before choosing: with some voices (cedar, alloy, ballad, shimmer) the transcriber writes numbers as digits, so the listening check cannot verify the case of Finnish numbers. |
 | `TTS_INSTRUCTIONS_FI`, `TTS_INSTRUCTIONS_EN` | Override the narrator instructions. |
-| `TTS_API=speech` | Use the `/audio/speech` endpoint instead (non-realtime TTS deployments). It has no default model, so `TTS_MODEL` must name the one the endpoint or deployment serves. |
+| `TTS_API=speech` | Use the `/audio/speech` endpoint instead (non-realtime TTS models). It has no default model, so `TTS_MODEL` must name the one the endpoint serves. |
 
 ### Local voice
 
@@ -119,7 +115,7 @@ The model, about 400 MB, downloads from Hugging Face on first use. It speaks 31 
 | `TTS_MODEL` | `supertonic-3` (default). |
 | `TTS_LOCAL_STEPS` | Quality steps per line (Supertonic's default `8`; more is slower). |
 
-The listening check stays off with the local voice, since it would send each clip to a transcription service. `TTS_ASR=openai` or `TTS_ASR=azure` turns it on with that service's settings below.
+The listening check stays off with the local voice, since it would send each clip to a transcription service. `TTS_ASR=openai` turns it on, with `OPENAI_API_KEY` and the settings below.
 
 #### VoxCPM2 for a language
 
@@ -152,11 +148,9 @@ A voice model's own transcript only echoes its input text, so it cannot tell whe
 
 | Env | Meaning |
 |---|---|
-| `TTS_ASR=off` | Turn the check off. With the local voice: `openai` or `azure` turns it on. |
-| `TTS_ASR_MODEL` | Transcription model (OpenAI default `gpt-transcribe`). |
+| `TTS_ASR=off` | Turn the check off. With the local voice: `openai` turns it on. |
+| `TTS_ASR_MODEL` | Transcription model (default `gpt-transcribe`). |
 | `TTS_ASR_PROMPT` | What the transcriber is told: `guided` (an example sentence), `short` (an instruction) or `none`. Default: `short` for models with `4o` or `whisper` in the name, otherwise `guided`. If a guided prompt comes back as the transcript, the check switches to `short` by itself and says so. |
-| `AZURE_ASR_DEPLOYMENT` | Azure Foundry transcription deployment, e.g. `gpt-transcribe` or Azure OpenAI `whisper`. On Azure the check is off until this is set; it needs its own deployment next to the TTS one. |
-| `AZURE_ASR_ENDPOINT`, `AZURE_ASR_KEY`, `AZURE_ASR_API_VERSION` | Default to the TTS endpoint and key, and `2025-03-01-preview`. |
 
 **Choosing the transcriber.** Use `gpt-transcribe` if you can. Measured on the same clips, five listens each:
 

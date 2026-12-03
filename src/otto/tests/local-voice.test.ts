@@ -24,7 +24,7 @@ exec ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'sine=frequency=300:samp
 test('the local voice is picked when no cloud key is set, and makes a 48 kHz clip', async () => {
   const { bin, log } = standIn();
   const saved = { ...process.env };
-  for (const k of ['TTS_PROVIDER', 'OPENAI_API_KEY', 'AZURE_TTS_ENDPOINT', 'AZURE_TTS_WS_URL', 'TTS_ASR']) delete process.env[k];
+  for (const k of ['TTS_PROVIDER', 'OPENAI_API_KEY', 'TTS_ASR']) delete process.env[k];
   process.env.OTTO_LOCAL_TTS = bin;
   try {
     const tts = new Tts(tempDir('cache'));

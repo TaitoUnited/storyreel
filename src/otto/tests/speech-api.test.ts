@@ -22,7 +22,7 @@ function speech(req: IncomingMessage, res: ServerResponse) {
   });
 }
 
-const ENV = ['TTS_PROVIDER', 'TTS_API', 'TTS_MODEL', 'TTS_ASR', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'AZURE_TTS_ENDPOINT', 'AZURE_TTS_DEPLOYMENT', 'AZURE_TTS_KEY', 'AZURE_TTS_KEY_HEADER', 'AZURE_TTS_WS_URL', 'AZURE_TTS_API_VERSION'];
+const ENV = ['TTS_PROVIDER', 'TTS_API', 'TTS_MODEL', 'TTS_ASR', 'OPENAI_API_KEY', 'OPENAI_BASE_URL'];
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 function tts(env: Record<string, string>) {
   for (const k of ENV) delete process.env[k];
@@ -30,10 +30,9 @@ function tts(env: Record<string, string>) {
   return new Tts(tempDir('speech'));
 }
 const openai = () => ({ TTS_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test-key-not-real', OPENAI_BASE_URL: `${server.base}/v1` });
-const azure = () => ({ TTS_PROVIDER: 'azure', AZURE_TTS_ENDPOINT: server.base, AZURE_TTS_DEPLOYMENT: 'my-voice', AZURE_TTS_KEY: 'key-not-real' });
 
 before(async () => {
-  server = await serve({ '/v1/audio/speech': speech, '/openai/deployments/my-voice/audio/speech': speech });
+  server = await serve({ '/v1/audio/speech': speech });
 });
 afterEach(() => { calls = []; });
 after(() => {
@@ -43,13 +42,16 @@ after(() => {
 
 test('without TTS_MODEL the endpoint is refused, with the date and what to set', () => {
   assert.throws(() => tts(openai()), /TTS_API=speech needs TTS_MODEL: .*6 January 2027.*Remove TTS_API .*or set TTS_MODEL/);
-  assert.throws(() => tts(azure()), /TTS_API=speech needs TTS_MODEL/);
   assert.throws(() => tts({ ...openai(), TTS_MODEL: '' }), /TTS_API=speech needs TTS_MODEL/);
 });
 
 test('a voice that never calls the endpoint is left alone', () => {
   assert.equal(tts({ TTS_PROVIDER: 'none' }).provider, 'none');
   assert.equal(tts({ TTS_PROVIDER: 'local' }).model, 'supertonic-3');
+});
+
+test('any other provider is refused, with the values that work', () => {
+  assert.throws(() => tts({ TTS_PROVIDER: 'azure' }), /TTS_PROVIDER must be openai, local or none, not "azure"/);
 });
 
 test('with TTS_MODEL a line is spoken by that model', async () => {
@@ -62,8 +64,4 @@ test('with TTS_MODEL a line is spoken by that model', async () => {
   assert.equal(calls[0].body.model, 'some-speech-model');
   assert.equal(calls[0].body.input, line);
   assert.equal(readFileSync(clip.wav!).readUInt32LE(24), 48000);
-
-  await tts({ ...azure(), TTS_MODEL: 'tts-1-hd' }).synthesize(line, 'en');
-  assert.equal(calls[1].url, '/openai/deployments/my-voice/audio/speech?api-version=2025-03-01-preview');
-  assert.equal(calls[1].body.model, 'tts-1-hd');
 });

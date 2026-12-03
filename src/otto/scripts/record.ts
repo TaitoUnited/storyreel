@@ -131,7 +131,7 @@ try {
     for (const n of session.dialogNotes()) log(`  ! ${n}`);
     for (const n of session.clickNotes()) log(`  note: ${n}`);
     for (const n of inputNotes()) log(`  note: ${n}`);
-    if (tts.provider === 'none') log('  note: TTS_PROVIDER=none (no OPENAI_API_KEY, AZURE_TTS_* or local voice): the real run will be silent with estimated timing');
+    if (tts.provider === 'none') log('  note: TTS_PROVIDER=none (no OPENAI_API_KEY or local voice): the real run will be silent with estimated timing');
   } else {
     // Prefetch narration from the last dry run so recording never waits on the TTS API.
     const narr = join(workDir, 'narration.json');

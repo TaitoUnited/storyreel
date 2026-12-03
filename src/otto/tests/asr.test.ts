@@ -1,5 +1,5 @@
-// The listening check's transcription call: the right prompt for the model, protection against a prompt that comes
-// back as the transcript, and the Azure request shape. Runs against a stand-in server, without any real service.
+// The listening check's transcription call: the right prompt for the model, and protection against a prompt that comes
+// back as the transcript. Runs against a stand-in server, without any real service.
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ function endpoint(req: IncomingMessage, res: ServerResponse) {
   });
 }
 
-const ENV = ['TTS_PROVIDER', 'TTS_ASR', 'TTS_ASR_MODEL', 'TTS_ASR_PROMPT', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'AZURE_TTS_ENDPOINT', 'AZURE_TTS_KEY', 'AZURE_TTS_KEY_HEADER', 'AZURE_ASR_DEPLOYMENT', 'AZURE_ASR_ENDPOINT', 'AZURE_ASR_KEY', 'AZURE_ASR_API_VERSION'];
+const ENV = ['TTS_PROVIDER', 'TTS_ASR', 'TTS_ASR_MODEL', 'TTS_ASR_PROMPT', 'OPENAI_API_KEY', 'OPENAI_BASE_URL'];
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 function tts(env: Record<string, string>) {
   for (const k of ENV) delete process.env[k];
@@ -40,7 +40,7 @@ function clip() {
 }
 
 before(async () => {
-  server = await serve({ '/v1/audio/transcriptions': endpoint, '/openai/deployments/my-listener/audio/transcriptions': endpoint });
+  server = await serve({ '/v1/audio/transcriptions': endpoint });
 });
 afterEach(() => { calls = []; answer = () => ({ text: 'ok' }); });
 after(() => {
@@ -71,7 +71,7 @@ test('each mode sends what it should', async () => {
 
 test('a prompt that comes back as the transcript: listens again the safe way, and stays that way', async () => {
   answer = (c) => (c.prompt?.includes('twelve thousand') ? { text: 'A shipment of twelve thousand screws leaves today.' } : { text: 'Saving is blocked.' });
-  const t = tts({ TTS_ASR_MODEL: 'some-azure-name' });
+  const t = tts({ TTS_ASR_MODEL: 'some-other-name' });
   assert.equal(t.asrPrompt, 'guided');
   assert.equal(await t.transcribe(clip(), 'en', 'Saving is blocked.'), 'Saving is blocked.');
   assert.equal(calls.length, 2);
@@ -92,12 +92,8 @@ test('a line that really says those words is not mistaken for an echo', async ()
   assert.equal(t.asrPrompt, 'guided');
 });
 
-test('Azure: the deployment in the path, the API version, and its own key header', async () => {
-  const t = tts({ TTS_PROVIDER: 'azure', AZURE_TTS_ENDPOINT: server.base, AZURE_TTS_KEY: 'azure-key-not-real', AZURE_ASR_DEPLOYMENT: 'my-listener', AZURE_ASR_API_VERSION: '2099-01-01' });
-  await t.transcribe(clip(), 'fi', 'x');
-  assert.equal(calls[0].url, '/openai/deployments/my-listener/audio/transcriptions?api-version=2099-01-01');
-  assert.equal(calls[0].headers['api-key'], 'azure-key-not-real');
-  assert.equal(calls[0].headers.authorization, undefined);
+test('any other listening service is refused, with the values that work', () => {
+  assert.throws(() => tts({ TTS_PROVIDER: 'local', TTS_ASR: 'azure' }), /TTS_ASR must be openai or off, not "azure"/);
 });
 
 test('the preflight check really calls the service, and an error names no key', async () => {
@@ -105,7 +101,7 @@ test('the preflight check really calls the service, and an error names no key', 
   await t.checkTranscription();
   assert.equal(calls.length, 1);
   assert.equal(calls[0].prompt, null, 'silence with a prompt could come back as anything');
-  answer = () => ({ status: 404, text: 'no such deployment' });
+  answer = () => ({ status: 404, text: 'no such model' });
   await assert.rejects(t.checkTranscription(), (e: Error) => {
     assert.match(e.message, /transcription 404/);
     assert.ok(!e.message.includes('sk-test-key-not-real'));

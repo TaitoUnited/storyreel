@@ -108,7 +108,7 @@ const tts = (() => {
 })();
 if (skippedKeys.length) console.log(`      note: ${skippedKeys.join(', ')} in this directory's .env.local ${skippedKeys.length > 1 ? 'were' : 'was'} left out: voice service keys are read only from ${join(toolkitDir, '.env.local')} or the environment.`);
 if (tts?.provider === 'none') {
-  report('warn', 'narration', 'no voice configured, so videos will be silent with estimated timing', `install the local voice: pipx install supertonic. Or set OPENAI_API_KEY, or AZURE_TTS_ENDPOINT, AZURE_TTS_DEPLOYMENT and AZURE_TTS_KEY, in ${join(toolkitDir, '.env.local')}`);
+  report('warn', 'narration', 'no voice configured, so videos will be silent with estimated timing', `install the local voice: pipx install supertonic. Or set OPENAI_API_KEY in ${join(toolkitDir, '.env.local')}`);
 } else if (tts) {
   const [fi, en] = (['fi', 'en'] as Lang[]).map((l) => tts.modelFor(l));
   const where = `${tts.provider}, ${fi === en ? fi : `${fi} for fi and ${en} for en`}, voices fi=${tts.voiceFor('fi').voice} en=${tts.voiceFor('en').voice}`;
@@ -117,22 +117,20 @@ if (tts?.provider === 'none') {
     report('ok', 'narration', where);
   } catch (e) {
     const m = (e as Error).message;
-    report('FAIL', 'narration', `${where}: ${m}`, tts.provider === 'local' ? undefined : tlsProblem(m) ? CA_FIX : 'check the endpoint, deployment name and key. Node ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY=1 is set.');
+    report('FAIL', 'narration', `${where}: ${m}`, tts.provider === 'local' ? undefined : tlsProblem(m) ? CA_FIX : 'check the endpoint, model name and key. Node ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY=1 is set.');
   }
   if (!tts.asrModel) {
-    const why = tts.provider === 'azure' ? 'off: no transcription deployment' : tts.provider === 'local' ? 'off: the local voice keeps audio on this machine' : 'off';
-    const fix = tts.provider === 'azure' ? 'set AZURE_ASR_DEPLOYMENT to a gpt-transcribe or whisper deployment. Without it a wrong number in the voice goes unnoticed.'
-      : tts.provider === 'local' ? 'TTS_ASR=openai (with OPENAI_API_KEY) or TTS_ASR=azure turns it on; the clips are then sent there to be transcribed.' : undefined;
+    const why = tts.provider === 'local' ? 'off: the local voice keeps audio on this machine' : 'off';
+    const fix = tts.provider === 'local' ? 'TTS_ASR=openai (with OPENAI_API_KEY) turns it on; the clips are then sent there to be transcribed.' : undefined;
     report('warn', 'listening check', why, fix);
   } else {
     try {
       await tts.checkTranscription();
       report('ok', 'listening check', `${tts.asrModel}, prompt: ${tts.asrPrompt}`);
       if (/4o/i.test(tts.asrModel)) console.log('      note: gpt-transcribe hears Finnish better. With this model a number\'s case often can\'t be checked, and good lines fail now and then, which costs retakes (references/porting.md).');
-      else if (tts.provider === 'azure') console.log('      note: if this deployment is gpt-4o-transcribe or whisper under another name, set TTS_ASR_PROMPT=short.');
     } catch (e) {
       const m = causeOf(e);
-      report('FAIL', 'listening check', m, tlsProblem(m) ? CA_FIX : `check that ${tts.asrModel} is available to this key${tts.provider === 'azure' ? ', and AZURE_ASR_DEPLOYMENT and AZURE_ASR_API_VERSION' : ''}.`);
+      report('FAIL', 'listening check', m, tlsProblem(m) ? CA_FIX : `check that ${tts.asrModel} is available to this key.`);
     }
   }
 }

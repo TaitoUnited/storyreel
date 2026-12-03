@@ -12,7 +12,7 @@ let chrome: TestChrome;
 function run(args: string[], env: Record<string, string> = {}): Promise<{ code: number; out: string }> {
   return new Promise((resolve) => {
     // A cwd without .env.local, and no inherited keys: the test decides what is configured.
-    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(OPENAI|AZURE|TTS_|OTTO_|APP_URL|CDP_PORT)/.test(k)));
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(OPENAI|TTS_|OTTO_|APP_URL|CDP_PORT)/.test(k)));
     const p = spawn(process.execPath, [script, ...args], { env: { ...clean, TTS_PROVIDER: 'none', ...env }, cwd: '/tmp' });
     let out = '';
     p.stdout.on('data', (d) => (out += d));

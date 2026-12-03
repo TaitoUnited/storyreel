@@ -7,13 +7,11 @@
 // TTS_MODEL names: OpenAI ends its own models for that endpoint on 6 January 2027, so it has no default.
 //
 //   TTS_PROVIDER=openai  wss://api.openai.com/v1/realtime?model=<TTS_MODEL>        header Authorization: Bearer OPENAI_API_KEY
-//   TTS_PROVIDER=azure   AZURE_TTS_WS_URL, or {AZURE_TTS_ENDPOINT}/openai/v1/realtime?model={AZURE_TTS_DEPLOYMENT}
-//                        header `api-key: AZURE_TTS_KEY` (AZURE_TTS_KEY_HEADER for API gateways)
 //   TTS_PROVIDER=local   Supertonic 3 on this machine, through its `supertonic` command (OTTO_LOCAL_TTS for another path).
 //                        TTS_LOCAL_ENGINE_FI / TTS_LOCAL_ENGINE_EN / TTS_LOCAL_ENGINE=voxcpm: VoxCPM2 speaks that language instead (voxcpm.ts)
 //   TTS_PROVIDER=none    no audio; durations estimated from word count (dry runs, no key)
-// Default provider: openai when OPENAI_API_KEY is set, else azure when AZURE_TTS_ENDPOINT or AZURE_TTS_WS_URL is set,
-// else local when the supertonic command runs or a language is set to VoxCPM, else none.
+// Default provider: openai when OPENAI_API_KEY is set, else local when the supertonic command runs or a language is
+// set to VoxCPM, else none.
 // Clips are stored as 48 kHz mono 16-bit WAV under <cache>/tts/<sha>.wav with a JSON sidecar.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
@@ -127,7 +125,7 @@ function echoesPrompt(heard: string, prompt: string, text: string) {
 }
 
 const SPEECH_NEEDS_MODEL = 'TTS_API=speech needs TTS_MODEL: OpenAI ends tts-1, tts-1-hd and gpt-4o-mini-tts, its models for /audio/speech, on 6 January 2027, '
-  + 'so that path has no default model. Remove TTS_API to speak with gpt-realtime-2.1-mini over the Realtime API, or set TTS_MODEL to the model your endpoint or deployment serves.';
+  + 'so that path has no default model. Remove TTS_API to speak with gpt-realtime-2.1-mini over the Realtime API, or set TTS_MODEL to the model your endpoint serves.';
 
 /** Speaking rate per language. Finnish reads clearer a little below the model's normal rate; English at it. */
 const DEFAULT_SPEED: Record<Lang, number> = { en: 1.0, fi: 0.92 };
@@ -141,13 +139,11 @@ export const PAUSE_CAP_MS = 400;
 const PACE_FLOOR: Record<Lang, number> = { en: 8.5, fi: 9.5 };
 
 export class Tts {
-  readonly provider: 'openai' | 'azure' | 'local' | 'none';
+  readonly provider: 'openai' | 'local' | 'none';
   readonly api: 'realtime' | 'speech';
   readonly model: string;
   /** Transcription model for the listening check, or null when it is off / not configured. */
   readonly asrModel: string | null;
-  /** Where the listening check sends the audio. */
-  readonly asrService: 'openai' | 'azure' | null;
   /** What the transcriber is told. Can change during a run, if a guided prompt turns out wrong for the model. */
   asrPrompt: AsrPrompt;
   /** Things about the listening check worth telling the user. */
@@ -164,21 +160,19 @@ export class Tts {
   slowLines: string[] = [];
 
   constructor(cacheDir: string) {
-    const p = process.env.TTS_PROVIDER as Tts['provider'] | undefined;
+    const p = process.env.TTS_PROVIDER;
+    if (p != null && p !== 'openai' && p !== 'local' && p !== 'none') throw new Error(`TTS_PROVIDER must be openai, local or none, not "${p}"`);
     this.provider = p ?? (process.env.OPENAI_API_KEY ? 'openai'
-      : process.env.AZURE_TTS_ENDPOINT || process.env.AZURE_TTS_WS_URL ? 'azure'
       : LANGS.some((l) => localEngine(l) === 'voxcpm') || localVoiceInstalled() ? 'local' : 'none');
     this.api = process.env.TTS_API === 'speech' ? 'speech' : 'realtime';
-    if (this.api === 'speech' && !process.env.TTS_MODEL && (this.provider === 'openai' || this.provider === 'azure')) throw new Error(SPEECH_NEEDS_MODEL);
+    if (this.api === 'speech' && !process.env.TTS_MODEL && this.provider === 'openai') throw new Error(SPEECH_NEEDS_MODEL);
     this.model = process.env.TTS_MODEL ?? (this.provider === 'local' ? 'supertonic-3' : 'gpt-realtime-2.1-mini');
-    // Listening check: on by default with OpenAI; on Azure it needs its own transcription deployment. With the local
-    // voice it is off unless TTS_ASR names a service, since the audio would then leave the machine.
+    // Listening check: on by default with OpenAI. With the local voice it is off unless TTS_ASR=openai, since the audio
+    // would then leave the machine.
     const asr = process.env.TTS_ASR;
-    this.asrService = asr === 'off' || this.provider === 'none' ? null
-      : this.provider === 'openai' ? 'openai'
-      : this.provider === 'azure' ? (process.env.AZURE_ASR_DEPLOYMENT ? 'azure' : null)
-      : asr === 'openai' || asr === 'azure' ? asr : null;
-    this.asrModel = !this.asrService ? null : process.env.TTS_ASR_MODEL ?? (this.asrService === 'azure' ? process.env.AZURE_ASR_DEPLOYMENT! : 'gpt-transcribe');
+    if (asr && asr !== 'openai' && asr !== 'off') throw new Error(`TTS_ASR must be openai or off, not "${asr}"`);
+    const listens = asr !== 'off' && (this.provider === 'openai' || (this.provider === 'local' && asr === 'openai'));
+    this.asrModel = listens ? process.env.TTS_ASR_MODEL ?? 'gpt-transcribe' : null;
     this.asrPrompt = asrPromptFor(this.asrModel);
     this.dir = join(cacheDir, 'tts');
     mkdirSync(this.dir, { recursive: true });
@@ -277,21 +271,11 @@ export class Tts {
   }
 
   private auth(): { url: string; headers: Record<string, string> } {
-    if (this.provider === 'openai') {
-      const key = process.env.OPENAI_API_KEY;
-      if (!key) throw new Error('TTS_PROVIDER=openai needs OPENAI_API_KEY (put it in otto/.env.local)');
-      const base = process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1';
-      const url = this.api === 'realtime' ? `${base.replace(/^http/, 'ws')}/realtime?model=${encodeURIComponent(this.model)}` : `${base}/audio/speech`;
-      return { url, headers: { authorization: `Bearer ${key}` } };
-    }
-    const key = process.env.AZURE_TTS_KEY;
-    const endpoint = process.env.AZURE_TTS_ENDPOINT?.replace(/\/$/, '');
-    const deployment = process.env.AZURE_TTS_DEPLOYMENT ?? this.model;
-    if (!key || (!endpoint && !process.env.AZURE_TTS_WS_URL)) throw new Error('TTS_PROVIDER=azure needs AZURE_TTS_KEY and AZURE_TTS_ENDPOINT (+ AZURE_TTS_DEPLOYMENT) or AZURE_TTS_WS_URL');
-    const url = this.api === 'realtime'
-      ? process.env.AZURE_TTS_WS_URL ?? `${endpoint!.replace(/^http/, 'ws')}/openai/v1/realtime?model=${encodeURIComponent(deployment)}`
-      : `${endpoint}/openai/deployments/${deployment}/audio/speech?api-version=${process.env.AZURE_TTS_API_VERSION ?? '2025-03-01-preview'}`;
-    return { url, headers: { [process.env.AZURE_TTS_KEY_HEADER ?? 'api-key']: key } };
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) throw new Error('TTS_PROVIDER=openai needs OPENAI_API_KEY (put it in otto/.env.local)');
+    const base = process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1';
+    const url = this.api === 'realtime' ? `${base.replace(/^http/, 'ws')}/realtime?model=${encodeURIComponent(this.model)}` : `${base}/audio/speech`;
+    return { url, headers: { authorization: `Bearer ${key}` } };
   }
 
   /** Can the voice service be reached with these credentials? Opens a session and closes it; nothing is synthesized. */
@@ -326,7 +310,7 @@ export class Tts {
   async transcribe(wavPath: string, lang: Lang, text = ''): Promise<string> {
     if (!this.asrModel) throw new Error('listening check is off');
     const heard = await this.postTranscription(wavPath, lang, this.asrPrompt === 'none' ? null : ASR_PROMPTS[this.asrPrompt][lang]);
-    // A deployment name doesn't tell which model is behind it, so the prompt can be wrong for it. Then the transcript
+    // A model's name doesn't always tell which model it is, so the prompt can be wrong for it. Then the transcript
     // is the prompt and says nothing about the voice: listen again the safe way, instead of paying for a new take.
     if (this.asrPrompt === 'guided' && echoesPrompt(heard, ASR_PROMPTS.guided[lang], text)) {
       this.asrPrompt = 'short';
@@ -336,7 +320,7 @@ export class Tts {
     return heard;
   }
 
-  /** Does the transcription model answer? Half a second of silence finds a wrong deployment name, API version or key. */
+  /** Does the transcription model answer? Half a second of silence finds a wrong model name or key. */
   async checkTranscription(): Promise<void> {
     if (!this.asrModel) return;
     const samples = 8000;
@@ -355,16 +339,8 @@ export class Tts {
     form.append('model', this.asrModel!);
     form.append('language', lang);
     if (prompt) form.append('prompt', prompt);
-    let url: string;
-    const headers: Record<string, string> = {};
-    if (this.asrService === 'openai') {
-      url = `${process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1'}/audio/transcriptions`;
-      headers.authorization = `Bearer ${process.env.OPENAI_API_KEY}`;
-    } else {
-      const endpoint = (process.env.AZURE_ASR_ENDPOINT ?? process.env.AZURE_TTS_ENDPOINT ?? '').replace(/\/$/, '');
-      url = `${endpoint}/openai/deployments/${process.env.AZURE_ASR_DEPLOYMENT}/audio/transcriptions?api-version=${process.env.AZURE_ASR_API_VERSION ?? '2025-03-01-preview'}`;
-      headers[process.env.AZURE_TTS_KEY_HEADER ?? 'api-key'] = process.env.AZURE_ASR_KEY ?? process.env.AZURE_TTS_KEY ?? '';
-    }
+    const url = `${process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1'}/audio/transcriptions`;
+    const headers = { authorization: `Bearer ${process.env.OPENAI_API_KEY}` };
     for (let attempt = 1; ; attempt++) {
       const res = await fetch(url, { method: 'POST', headers, body: form });
       if (res.ok) { this.asrCalls++; return String((await res.json()).text ?? '').trim(); }

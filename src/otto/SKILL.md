@@ -16,7 +16,7 @@ Everything runs with plain `node` (26 LTS or newer, no install) plus `ffmpeg`. S
 - The app runs from the issue branch, and Chrome is running with remote debugging (the UI skill of the app explains both). The recorder opens its own tab, so the user's tabs stay untouched.
 - You have the app's UI skill and its flow scripts (login, navigation). Reuse them: storyboards import the same flow functions the e2e checks use. No UI skill yet? `references/ui-skill.md` explains how to make one, with a template.
 - In a new environment, or when something fails in a strange way, run `node $OTTO/scripts/preflight.ts --app <url>`. It checks Chrome, the mouse, screen capture, the voice service, the app's sign-in prompt and fonts, and gives the fix for each problem.
-- Narration: `OPENAI_API_KEY` (or `AZURE_TTS_*`) in `$OTTO/.env.local`. Without it the video is silent with estimated timing; say so when you hand it over.
+- Narration: `OPENAI_API_KEY` in `$OTTO/.env.local`. Without it the video is silent with estimated timing; say so when you hand it over.
 
 ## Workflow
 

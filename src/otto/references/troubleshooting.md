@@ -23,7 +23,7 @@
 | `clicking the link to … did not open it` | The click landed but the page did not navigate: something covered the link, the app cancelled it, or the page was still busy. Look at `work/failure.png`; add a `waitFor` for what must be ready before the click. |
 | Callout covers a huge element | Elements larger than the screen get a loop round their visible part only. Annotate a smaller part (header row, one row) instead. |
 | Review: "VoxCPM spoke without a reference voice" | No wav file is set as the voice, so the model chose a voice for each line and they can differ. Set `TTS_VOICE_FI` (or `TTS_VOICE_EN`) to a clip of the voice to keep (`references/porting.md`, VoxCPM2 for a language) and record again. |
-| Silent video | No `OPENAI_API_KEY` / `AZURE_TTS_*` in `$OTTO/.env.local` (`TTS_PROVIDER=none`). |
+| Silent video | No `OPENAI_API_KEY` in `$OTTO/.env.local` (`TTS_PROVIDER=none`). |
 | `browser sign-in: … refused` or a page that stays on 401 | The app uses a browser prompt (NTLM or Basic). Set `OTTO_HTTP_USER` (`DOMAIN\user`) and `OTTO_HTTP_PASSWORD`. A prompt from another host needs that host in `OTTO_HTTP_ORIGINS`. |
 | Certificate errors (`ERR_CERT_…`, `SELF_SIGNED_CERT_IN_CHAIN`) | A firewall that inspects TLS. Chrome and Node each need the company root certificate (`references/porting.md`). |
 | The app looks different in the video | A font the app asks for is missing on this machine. `preflight.ts --app <url>` names it. |
