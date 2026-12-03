@@ -86,6 +86,9 @@ Storyboards reuse the UI skill's flows by passing `demo` as the driver. `referen
 
 Default model `gpt-realtime-2.1-mini` over the Realtime API (WebSocket). Each line is a one-off session told to speak the text verbatim; the model's audio transcript is compared with the text and retried on mismatch.
 
+> [!WARNING]
+> OpenAI shuts down `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts`, the models of its `/audio/speech` endpoint, on 6 January 2027 ([OpenAI's deprecations page](https://developers.openai.com/api/docs/deprecations)). From that day `TTS_API=speech` with one of them fails at OpenAI. The replacement OpenAI names, `gpt-realtime-2.1-mini`, runs over the Realtime API only, which is the default here.
+
 | Env | Meaning |
 |---|---|
 | `TTS_PROVIDER` | `openai`, `azure`, `local` or `none` (auto: openai if `OPENAI_API_KEY`, else azure if `AZURE_TTS_ENDPOINT`/`AZURE_TTS_WS_URL`, else local if the `supertonic` command runs or a language is set to VoxCPM2). |
@@ -98,7 +101,7 @@ Default model `gpt-realtime-2.1-mini` over the Realtime API (WebSocket). Each li
 | `TTS_SPEED`, `TTS_SPEED_EN`, `TTS_SPEED_FI` | Speaking rate. Defaults: English `1.0`, Finnish `0.92`; with the local voice English `1.05`, Finnish `1.0`. `TTS_SPEED` sets both; a per-language one wins. VoxCPM2 has no speed setting, so for its language these do nothing. |
 | `TTS_VOICE`, `TTS_VOICE_FI`, `TTS_VOICE_EN` | Voice (defaults: Finnish `ash`, English `marin`; with the local voice Finnish `M1`, English `F1`, of `F1` to `F5` and `M1` to `M5`; with VoxCPM2 a wav file of the voice to speak in). The realtime voices are alloy, ash, ballad, cedar, coral, echo, marin, sage, shimmer and verse. Listen to them in Finnish before choosing: with some voices (cedar, alloy, ballad, shimmer) the transcriber writes numbers as digits, so the listening check cannot verify the case of Finnish numbers. |
 | `TTS_INSTRUCTIONS_FI`, `TTS_INSTRUCTIONS_EN` | Override the narrator instructions. |
-| `TTS_API=speech` | Use the `/audio/speech` endpoint instead (non-realtime TTS deployments). |
+| `TTS_API=speech` | Use the `/audio/speech` endpoint instead (non-realtime TTS deployments). It has no default model, so `TTS_MODEL` must name the one the endpoint or deployment serves. |
 
 ### Local voice
 

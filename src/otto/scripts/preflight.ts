@@ -97,11 +97,19 @@ if (session) {
 
 // ---------- voice ----------
 console.log('\nVoice');
-const tts = new Tts(process.env.OTTO_CACHE_DIR ?? join(toolkitDir, '.cache'));
+// A voice setting that cannot work is a problem to report like the others, not a crash.
+const tts = (() => {
+  try {
+    return new Tts(process.env.OTTO_CACHE_DIR ?? join(toolkitDir, '.cache'));
+  } catch (e) {
+    report('FAIL', 'narration', (e as Error).message);
+    return null;
+  }
+})();
 if (skippedKeys.length) console.log(`      note: ${skippedKeys.join(', ')} in this directory's .env.local ${skippedKeys.length > 1 ? 'were' : 'was'} left out: voice service keys are read only from ${join(toolkitDir, '.env.local')} or the environment.`);
-if (tts.provider === 'none') {
+if (tts?.provider === 'none') {
   report('warn', 'narration', 'no voice configured, so videos will be silent with estimated timing', `install the local voice: pipx install supertonic. Or set OPENAI_API_KEY, or AZURE_TTS_ENDPOINT, AZURE_TTS_DEPLOYMENT and AZURE_TTS_KEY, in ${join(toolkitDir, '.env.local')}`);
-} else {
+} else if (tts) {
   const [fi, en] = (['fi', 'en'] as Lang[]).map((l) => tts.modelFor(l));
   const where = `${tts.provider}, ${fi === en ? fi : `${fi} for fi and ${en} for en`}, voices fi=${tts.voiceFor('fi').voice} en=${tts.voiceFor('en').voice}`;
   try {

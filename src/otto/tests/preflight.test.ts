@@ -77,6 +77,14 @@ test('a language set to VoxCPM without its Python fails and says what to set', a
   assert.match(r.out, /FAIL\s+narration: local, voxcpm2 for fi and supertonic-3 for en, voices fi=the model's own en=F1: .*set OTTO_VOXCPM_PYTHON/);
 });
 
+test('the speech endpoint without a model is a problem with its fix, not a crash', async () => {
+  // Set but empty, so a .env.local in the skill folder cannot fill it in.
+  const r = await run(['--port', '1'], { TTS_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test-key-not-real', TTS_API: 'speech', TTS_MODEL: '' });
+  assert.match(r.out, /FAIL\s+narration: TTS_API=speech needs TTS_MODEL: .*or set TTS_MODEL/);
+  assert.doesNotMatch(r.out, /\n\s+at /);
+  assert.match(r.out, /problem\(s\) to fix before recording/);
+});
+
 test('secrets stay out of the output, even when connecting fails', async () => {
   const app = await serve({ '/': (_q, res) => void res.writeHead(401, { 'www-authenticate': 'Basic realm="x"' }).end() });
   const r = await run(['--port', String(chrome.port), '--app', app.base], {

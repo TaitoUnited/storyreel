@@ -1,9 +1,10 @@
 // Narration TTS with a disk cache.
 //
-// Default: the Realtime API with gpt-realtime-2.1-mini (the 4o TTS models are being deprecated). Each line gets
+// Default: the Realtime API with gpt-realtime-2.1-mini. Each line gets
 // a one-off session that is told to speak the text word for word; the model's own audio transcript is
 // compared with the text and the line is retried when they differ, because a conversational model can
-// rephrase or add filler. TTS_API=speech switches to the classic /audio/speech endpoint instead.
+// rephrase or add filler. TTS_API=speech switches to the classic /audio/speech endpoint instead, with the model
+// TTS_MODEL names: OpenAI ends its own models for that endpoint on 6 January 2027, so it has no default.
 //
 //   TTS_PROVIDER=openai  wss://api.openai.com/v1/realtime?model=<TTS_MODEL>        header Authorization: Bearer OPENAI_API_KEY
 //   TTS_PROVIDER=azure   AZURE_TTS_WS_URL, or {AZURE_TTS_ENDPOINT}/openai/v1/realtime?model={AZURE_TTS_DEPLOYMENT}
@@ -125,6 +126,9 @@ function echoesPrompt(heard: string, prompt: string, text: string) {
   return false;
 }
 
+const SPEECH_NEEDS_MODEL = 'TTS_API=speech needs TTS_MODEL: OpenAI ends tts-1, tts-1-hd and gpt-4o-mini-tts, its models for /audio/speech, on 6 January 2027, '
+  + 'so that path has no default model. Remove TTS_API to speak with gpt-realtime-2.1-mini over the Realtime API, or set TTS_MODEL to the model your endpoint or deployment serves.';
+
 /** Speaking rate per language. Finnish reads clearer a little below the model's normal rate; English at it. */
 const DEFAULT_SPEED: Record<Lang, number> = { en: 1.0, fi: 0.92 };
 /** Pauses inside a line longer than this are shortened (see pauses.ts). */
@@ -165,7 +169,8 @@ export class Tts {
       : process.env.AZURE_TTS_ENDPOINT || process.env.AZURE_TTS_WS_URL ? 'azure'
       : LANGS.some((l) => localEngine(l) === 'voxcpm') || localVoiceInstalled() ? 'local' : 'none');
     this.api = process.env.TTS_API === 'speech' ? 'speech' : 'realtime';
-    this.model = process.env.TTS_MODEL ?? (this.provider === 'local' ? 'supertonic-3' : this.api === 'realtime' ? 'gpt-realtime-2.1-mini' : 'tts-1-hd');
+    if (this.api === 'speech' && !process.env.TTS_MODEL && (this.provider === 'openai' || this.provider === 'azure')) throw new Error(SPEECH_NEEDS_MODEL);
+    this.model = process.env.TTS_MODEL ?? (this.provider === 'local' ? 'supertonic-3' : 'gpt-realtime-2.1-mini');
     // Listening check: on by default with OpenAI; on Azure it needs its own transcription deployment. With the local
     // voice it is off unless TTS_ASR names a service, since the audio would then leave the machine.
     const asr = process.env.TTS_ASR;
