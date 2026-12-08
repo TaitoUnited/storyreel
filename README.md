@@ -1,4 +1,6 @@
-# storyreel
+<p align="center">
+  <img src="src/assets/readme-banner.png" alt="storyreel: narrated demo videos of stories, one chapter per acceptance criterion, each ticked" width="100%">
+</p>
 
 Your coding agent built a story. With storyreel it shows you that the story works: a narrated video
 of the real app, one chapter per acceptance criterion, ready to attach to the ticket. This one is of
@@ -11,8 +13,7 @@ then checks its own video: a chapter and an on-screen check for every criterion,
 the change touched. A failed check stops the recording, so it never films a broken app.
 
 It's a skill for coding agents such as Claude Code. It needs Node 26, ffmpeg and Chrome, nothing to
-npm install, and speaks with a local voice or OpenAI's. Alpha: so far used on small demo apps and one
-company website.
+npm install, and speaks with a local voice or OpenAI's.
 
 **Docs:** [try the example](src/docs/try-it.md), [install it](src/installing.md), [what it
 checks](src/docs/checks.md), [limitations](src/docs/limitations.md), [storyboard

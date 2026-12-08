@@ -1,8 +1,5 @@
 # Limitations
 
-storyreel is alpha.
-
-- **Unproven on large apps.** So far it has run on small demo apps and one company website, on Linux and macOS with headless Chrome.
 - **Chromium only, and no Playwright.** It speaks CDP directly, so it can't reuse Playwright tests, locators or saved logins.
 - **No iframes or shadow DOM** in its selectors.
 - **The best voices are paid.** The local voice (Supertonic 3) is free and private but plainer; OpenAI's voices sound better, and OpenAI gets the text of your narration. VoxCPM2, local too, can speak a language in Supertonic's place ([porting.md](../otto/references/porting.md)). Every voice is AI-generated. The listening check needs OpenAI.
