@@ -811,12 +811,16 @@ export class Demo implements UI {
       if (this.dry) { await this.say(sayLine); return; }
       await this.s.overlay('cursorShow', false);
       await this.s.overlay('avoid', null);
+      // A player shows a video's first frame as its still, so a video that opens with this card
+      // starts on it: the card comes on at once and the app before it is cut.
+      const opening = this.c.timeline.events.length === 0;
       await this.s.overlay('card', {
-        kind: 'title', key: st.key, type: st.type ?? 'Story', title: pick(st.title, this.c.lang), summary: pick(st.summary, this.c.lang),
+        instant: opening, kind: 'title', key: st.key, type: st.type ?? 'Story', title: pick(st.title, this.c.lang), summary: pick(st.summary, this.c.lang),
         changes: (st.changes ?? []).map((c) => pick(c, this.c.lang)), changesLabel: L.changes,
         foot: [st.testData ? pick(st.testData, this.c.lang) : '', this.c.footer].filter(Boolean).join('  ·  '),
       });
-      this.event('card', { kind: 'title' });
+      const shown = this.event('card', { kind: 'title' });
+      if (opening) this.addCut(0, shown.t + 200, 'opening');
       const start = this.now();
       await sleep(600);
       await this.say(sayLine);

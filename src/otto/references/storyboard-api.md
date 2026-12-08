@@ -55,7 +55,7 @@ Selectors: CSS, `text=Exact text` (case-insensitive), chained with `>>` (`[data-
 | `waitSpeech()` | Wait for the current line to finish. |
 | `caption(text \| null)` | Caption without voice. |
 | `chapter(id, title?, { announce? })` | Clears annotations, shows a banner and then a chip at the top. Reads "Acceptance criterion N. …" aloud (the AC text, or only the number when the text is over 14 words; AC `say` overrides); `announce: false` keeps it silent, a string replaces the line. Title defaults to the AC text. |
-| `titleCard({ say? })` | Full-screen card from `story`. |
+| `titleCard({ say? })` | Full-screen card from `story`. As the first scene it opens the video, so a player shows it before playing. |
 | `outroCard({ say? })` | Full-screen AC checklist; the line is spoken while the card shows. |
 
 ### Annotations

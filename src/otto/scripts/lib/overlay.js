@@ -983,8 +983,10 @@
         <div class="body"><h1>${esc(c.title)}</h1><ul class="acs">${items}</ul></div>
         ${foot}</div>`;
     }
+    if (c.instant) el.card.style.transition = 'none';
     void el.card.offsetWidth;
     el.card.classList.add('on');
+    if (c.instant) { void el.card.offsetWidth; el.card.style.transition = ''; }
     const pen = svg('svg', { class: 'cardpen', viewBox: `0 0 ${vw()} ${vh()}` });
     el.card.appendChild(pen);
     // The key gets circled; on the outro each proven criterion gets its tick, one by one.
