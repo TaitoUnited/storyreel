@@ -70,7 +70,7 @@ export async function review(dir: string, opts: { log?: (s: string) => void } = 
     if (n.wav && n.durationMs > 0 && n.text.length > 40 && n.text.length / (n.durationMs / 1000) > 20) add('warn', `Narration very fast (${(n.text.length / (n.durationMs / 1000)).toFixed(0)} chars/s): "${n.text.slice(0, 50)}"`, n.s);
     // The voice model's own transcript only echoes its input, so only an independent transcription counts.
     if (n.wav && n.heardOk === false) add('error', `Voice said something else: heard "${String(n.heard).slice(0, 80)}" for "${String(n.spoken ?? n.text).slice(0, 80)}" (${(n.heardProblems ?? []).join('; ')})`, n.s);
-    if (n.wav && n.heardOk && (n.heardMatch ?? 1) < 0.9) add('warn', `Listen to this line: the transcriber heard some words differently (${Math.round((n.heardMatch ?? 0) * 100)}%): "${String(n.heard).slice(0, 80)}"`, n.s);
+    if (n.wav && n.heardOk && (n.heardMatch ?? 1) < (n.heardBar ?? 0.9)) add('warn', `Listen to this line: the transcriber heard some words differently (${Math.round((n.heardMatch ?? 0) * 100)}%): "${String(n.heard).slice(0, 80)}"`, n.s);
     if (n.wav && n.heardOk == null && !noneChecked) add('warn', `Narration not checked by listening (no transcription model): "${n.text.slice(0, 50)}"`, n.s);
     if (n.text.length > 220) add('warn', `Narration line is long (${n.text.length} chars), the caption gets crowded: "${n.text.slice(0, 50)}…"`, n.s);
   }

@@ -115,7 +115,7 @@ The model, about 400 MB, downloads from Hugging Face on first use. It speaks 31 
 | `TTS_MODEL` | `supertonic-3` (default). |
 | `TTS_LOCAL_STEPS` | Quality steps per line (Supertonic's default `8`; more is slower). |
 
-The listening check stays off with the local voice, since it would send each clip to a transcription service. `TTS_ASR=openai` turns it on, with `OPENAI_API_KEY` and the settings below.
+The listening check is off with the local voice unless `TTS_ASR` turns it on: `local` hears each clip with Whisper on this machine, `openai` sends it to OpenAI to be transcribed (Listening check, below).
 
 #### VoxCPM2 for a language
 
@@ -136,7 +136,7 @@ Install VoxCPM as its README says, into a Python environment of its own. storyre
 What differs from Supertonic:
 
 - **No speed setting.** VoxCPM2 reads at its own pace, and the review warns when `TTS_SPEED` is set for its language. With the reference clip its Finnish ran at 11 to 14 letters a second, about the pace of the cloud voices, so the same limit for a slow take applies. A slow take is made again with the next seed.
-- **Time and memory.** Measured with voxcpm 2.0.3 on Python 3.15 and torch 2.15 (`mps`), on an Apple M5 with 24 GB of memory: the model loaded in 16 s and the six lines of a video, 33 s of speech, took 72 s to make, while the helper held 12 GB of memory, 14 GB at its peak. On the same machine while it was busy and swapping, loading took 31 s and ten lines, 41 s of speech, took 234 s. Make the lines before the recording, which the dry run's narration list does (SKILL.md, step 5): a line made during the recording is cut out of the video, but the wait is as long.
+- **Time and memory.** Measured with voxcpm 2.0.3 on Python 3.15 and torch 2.15 (`mps`), on an Apple M5 with 24 GB of memory: the model loaded in 16 s and the six lines of a video, 33 s of speech, took 72 s to make, while the helper held 12 GB of memory, 14 GB at its peak. On the same machine while it was busy and swapping, loading took 31 s and ten lines, 41 s of speech, took 234 s. Make the lines before the recording, which the dry run's narration list does (SKILL.md, step 5): a line made during the recording is cut out of the video, but the wait is as long. The local listening check's Whisper holds another 5.7 GB beside it (Listening check, below).
 - **Its own settings.** `TTS_MODEL` and `TTS_LOCAL_STEPS` are Supertonic's. The helper holds VoxCPM2's: 10 steps, guidance 2.0, no text normalisation, no denoiser.
 - **Parentheses.** VoxCPM's own command line passes a voice description as text in parentheses before the line, so a narration line that starts with a parenthesis may be taken as one.
 
@@ -148,11 +148,11 @@ A voice model's own transcript only echoes its input text, so it cannot tell whe
 
 | Env | Meaning |
 |---|---|
-| `TTS_ASR=off` | Turn the check off. With the local voice: `openai` turns it on. |
-| `TTS_ASR_MODEL` | Transcription model (default `gpt-transcribe`). |
-| `TTS_ASR_PROMPT` | What the transcriber is told: `guided` (an example sentence), `short` (an instruction) or `none`. Default: `short` for models with `4o` or `whisper` in the name, otherwise `guided`. If a guided prompt comes back as the transcript, the check switches to `short` by itself and says so. |
+| `TTS_ASR` | Who listens: `openai`, `local` (Whisper on this machine, below) or `off`. Default: `openai` with OpenAI's voice, off with the local voice. |
+| `TTS_ASR_MODEL` | Transcription model (default `gpt-transcribe`, with `local` `openai/whisper-large-v3`). |
+| `TTS_ASR_PROMPT` | What the transcriber is told: `guided` (an example sentence), `short` (an instruction) or `none`. Default: `none` with `local`, else `short` for models with `4o` or `whisper` in the name, otherwise `guided`. If a guided prompt comes back as the transcript, the check switches to `short` by itself and says so. |
 
-**Choosing the transcriber.** Use `gpt-transcribe` if you can. Measured on the same clips, five listens each:
+**Choosing the transcriber.** Of OpenAI's transcribers, use `gpt-transcribe` if you can. Measured on the same clips, five listens each:
 
 | | `gpt-transcribe` | `gpt-4o-transcribe`, short prompt |
 |---|---|---|
@@ -161,6 +161,23 @@ A voice model's own transcript only echoes its input text, so it cannot tell whe
 | A wrong amount, different words or a Finnicized label get through | 0 of 20 | 0 of 20 |
 
 `gpt-4o-transcribe` works, with two costs. It often writes Finnish numbers as digits, and digits carry no case, so review warns about those lines and someone should listen to them. And it fails good lines now and then, which costs retakes. Don't use `TTS_ASR_PROMPT=guided` with it: on short clips it repeats the prompt or translates the line.
+
+#### Whisper on this machine
+
+`TTS_ASR=local` hears each clip with [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) on this machine, so no audio leaves it and no key is needed. It works with any voice. storyreel starts one helper, `scripts/whisper-listen.py`, with the first clip to hear, sends it one clip at a time, and ends it when the run ends, as it does VoxCPM2's.
+
+| Env | Meaning |
+|---|---|
+| `OTTO_ASR_PYTHON` | The Python of an environment that has `torch` and `transformers`. Without it the one in `OTTO_VOXCPM_PYTHON` is used, since the `voxcpm` package brings both. |
+| `TTS_ASR_MODEL` | A Whisper model on Hugging Face. Default `openai/whisper-large-v3`, at revision `06f233fe` and with only the files it loads. |
+
+The helper loads the model from the Hugging Face cache and downloads it there when it is missing, 3.1 GB for the default, so the first line waits for that. Preflight says when the model is missing and gives the command that downloads it. Whisper runs on Apple's GPU (`mps`) or on CUDA where there is one, and on the processor otherwise, which preflight points out.
+
+What differs from OpenAI's check, measured on 31 Finnish VoxCPM2 clips with a reference voice:
+
+- **Every word counts.** A take is made again unless Whisper heard every word of the line, where OpenAI's transcribers may differ in a tenth of them. Whisper heard 23 of the clips word for word, so none of those would have been made again. In 6 it heard another word or ending, each of which fails the take: "sivulla" for "sivulle" twice, "sisältö" for "sisältöä", "laajemminkin" for "Laitteet-sivulle", "laitettiin" for "latasi sen" and "sivunkortit" for "sivun kortit". "sisältö" came in a line of 13 words, so a tenth's slack would have let it through. A line still heard differently after three takes gets a review warning to listen to it. A hyphen is not heard, so "Laitteet sivulle" counts as "Laitteet-sivulle".
+- **Numbers come as digits.** Whisper wrote every number as digits, inflected ones too ("35 laatikkoon" for "kolmeenkymmeneenviiteen laatikkoon"), so their value is checked but not their case: the 2 clips said with a number in the wrong case passed. The review lists such lines to listen to, as it does for `gpt-4o-transcribe`. Neither the `short` nor the `guided` prompt got it to write "yksi" as a word, so Whisper is told nothing by default.
+- **Time and memory.** On an Apple M5 with 24 GB, with transformers 5.25 and torch 2.15, while other work kept the machine busy (load average 8 to 37): the model loaded in 2.5 s and heard a clip in a median of 7.6 s (4.5 to 24 s), and the helper held 5.7 GB. Beside VoxCPM2 and that other work the machine ran out of memory and swapped: 11 lines took 31 minutes, a clip 39 s to hear and a take 92 s to make on average. `TTS_ASR_MODEL=openai/whisper-large-v3-turbo` heard the same 31 clips in a median of 1.7 s and held 2.6 GB, but it heard "latasi" as "latas" in 2 good clips, each a needless take.
 
 Clips are cached in the skill folder's `.cache/tts/` by provider, model, voice, instructions and text, so re-recording only pays for changed lines. VoxCPM2's clips are cached by the helper script and the contents of the reference clip instead, so a clip of one local engine or voice is never used for another.
 

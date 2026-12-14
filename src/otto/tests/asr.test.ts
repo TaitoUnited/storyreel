@@ -93,7 +93,7 @@ test('a line that really says those words is not mistaken for an echo', async ()
 });
 
 test('any other listening service is refused, with the values that work', () => {
-  assert.throws(() => tts({ TTS_PROVIDER: 'local', TTS_ASR: 'azure' }), /TTS_ASR must be openai or off, not "azure"/);
+  assert.throws(() => tts({ TTS_PROVIDER: 'local', TTS_ASR: 'azure' }), /TTS_ASR must be openai, local or off, not "azure"/);
 });
 
 test('the preflight check really calls the service, and an error names no key', async () => {

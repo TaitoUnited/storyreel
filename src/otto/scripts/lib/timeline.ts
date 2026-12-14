@@ -4,7 +4,7 @@
 export type Cut = { start: number; end: number; reason: string };
 export type TimelineEvent = { t: number; type: string; [k: string]: unknown };
 /** text: the caption; spoken: what the voice was given; heard: what an independent transcription heard in the audio. */
-export type Narration = { t: number; text: string; spoken?: string; wav: string | null; durationMs: number; id: number; transcript?: string; match?: number; heard?: string; heardMatch?: number; heardOk?: boolean; heardProblems?: string[] };
+export type Narration = { t: number; text: string; spoken?: string; wav: string | null; durationMs: number; id: number; transcript?: string; match?: number; heard?: string; heardMatch?: number; heardOk?: boolean; heardProblems?: string[]; heardBar?: number };
 export type Chapter = { t: number; id: string; title: string; verified: boolean };
 
 export type Timeline = {

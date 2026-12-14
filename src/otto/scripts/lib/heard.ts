@@ -73,6 +73,7 @@ export function tokens(text: string, lang: 'fi' | 'en'): Tok[] {
     .normalize('NFC')
     .replace(/(\d)[\s  ](?=\d{3}\b)/g, '$1') // 15 000 -> 15000
     .replace(/(\p{L})-?(?=\d)/gu, '$1 ') // TASK-7 and AB101 -> TASK 7, AB 101: the number in a code is a number
+    .replace(/(\p{L})-(?=\p{L})/gu, '$1 ') // Laitteet-sivulle -> Laitteet sivulle: a hyphen isn't said, and transcribers drop it
     .toLowerCase()
     .replace(/[^\p{L}\p{N}-]+/gu, ' ')
     .replace(/(^|\s)-+|-+(?=\s|$)/g, ' ')

@@ -605,7 +605,7 @@ export class Demo implements UI {
     const t = this.now();
     this.c.timeline.narration.push({
       t, text: line, spoken: voice, wav: clip.wav, durationMs: clip.durationMs, id: this.c.timeline.narration.length,
-      transcript: clip.transcript, match: clip.match, heard: clip.heard, heardMatch: clip.heardMatch, heardOk: clip.heardOk, heardProblems: clip.heardProblems,
+      transcript: clip.transcript, match: clip.match, heard: clip.heard, heardMatch: clip.heardMatch, heardOk: clip.heardOk, heardProblems: clip.heardProblems, heardBar: clip.heardBar,
     });
     this.event('say', { text: line, durationMs: clip.durationMs });
     this.c.log(`        "${line.length > 90 ? line.slice(0, 87) + '…' : line}" (${(clip.durationMs / 1000).toFixed(1)}s)`);

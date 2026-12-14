@@ -10,6 +10,7 @@ import { loadEnv, skippedKeys, toolkitDir } from './lib/env.ts';
 import { oneLine } from './lib/log.ts';
 import { httpAuthFromEnv, PageSession } from './lib/session.ts';
 import { Tts, type Lang } from './lib/tts.ts';
+import { WHISPER_MODEL } from './lib/whisper.ts';
 import { join } from 'node:path';
 
 loadEnv();
@@ -120,9 +121,19 @@ if (tts?.provider === 'none') {
     report('FAIL', 'narration', `${where}: ${m}`, tts.provider === 'local' ? undefined : tlsProblem(m) ? CA_FIX : 'check the endpoint, model name and key. Node ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY=1 is set.');
   }
   if (!tts.asrModel) {
-    const why = tts.provider === 'local' ? 'off: the local voice keeps audio on this machine' : 'off';
-    const fix = tts.provider === 'local' ? 'TTS_ASR=openai (with OPENAI_API_KEY) turns it on; the clips are then sent there to be transcribed.' : undefined;
+    const why = tts.provider === 'local' ? 'off, so no wrong word or case ending is caught' : 'off';
+    const fix = tts.provider === 'local' ? 'TTS_ASR=local turns it on with Whisper on this machine (references/porting.md). TTS_ASR=openai sends the clips to OpenAI instead.' : undefined;
     report('warn', 'listening check', why, fix);
+  } else if (tts.asr === 'local') {
+    try {
+      const w = tts.checkLocalListening();
+      const where = `${tts.asrModel} on this machine (${w.device})`;
+      if (w.cached) report('ok', 'listening check', where);
+      else report('warn', 'listening check', `${where}: the model is not downloaded yet, so the first line waits for it${tts.asrModel === WHISPER_MODEL ? ', about 3 GB' : ''}`, w.download.map((a) => JSON.stringify(a)).join(' '));
+      if (w.device === 'cpu') console.log('      note: no GPU for Whisper here, so it hears each line on the processor, which is many times slower (references/porting.md).');
+    } catch (e) {
+      report('FAIL', 'listening check', (e as Error).message);
+    }
   } else {
     try {
       await tts.checkTranscription();

@@ -13,6 +13,9 @@
 // Default provider: openai when OPENAI_API_KEY is set, else local when the supertonic command runs or a language is
 // set to VoxCPM, else none.
 // Clips are stored as 48 kHz mono 16-bit WAV under <cache>/tts/<sha>.wav with a JSON sidecar.
+//
+// Listening check (TTS_ASR): an independent transcriber hears each clip. openai: OpenAI's transcription endpoint, the
+// default with an OpenAI voice. local: Whisper on this machine (whisper.ts). With the local voice it is off by default.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -20,13 +23,17 @@ import { join, resolve } from 'node:path';
 import { checkHeard } from './heard.ts';
 import { capPauses } from './pauses.ts';
 import { checkVoxcpm, VoxcpmHelper, voxcpmHelperId } from './voxcpm.ts';
+import { checkWhisper, WHISPER_MODEL, WhisperHelper } from './whisper.ts';
 
 export type Lang = 'fi' | 'en';
 const LANGS: Lang[] = ['fi', 'en'];
-/** heard*: the independent listening check (a transcription model listens to the clip and compares it with the text). */
+/**
+ * heard*: the independent listening check (a transcription model listens to the clip and compares it with the text).
+ * heardBar: the share of words a take had to be heard right in, which the review holds it to as well.
+ */
 export type Clip = {
   wav: string | null; durationMs: number; cached: boolean; transcript?: string; match?: number;
-  heard?: string; heardMatch?: number; heardOk?: boolean; heardProblems?: string[];
+  heard?: string; heardMatch?: number; heardOk?: boolean; heardProblems?: string[]; heardBar?: number;
 };
 
 const DEFAULT_VOICE: Record<Lang, { voice: string; instructions: string }> = {
@@ -94,6 +101,7 @@ export function similarity(a: string, b: string) {
  *    than an instruction gets it to, so their case can be checked.
  *  - short: an instruction only. gpt-4o-transcribe treats a guided prompt as something said: on short clips it repeated
  *    the sentence or translated the line, and once accepted a wrong number.
+ *  - none: the default for Whisper on this machine, which wrote numbers as digits whatever it was told.
  */
 const ASR_PROMPTS = {
   guided: {
@@ -104,10 +112,11 @@ const ASR_PROMPTS = {
 };
 export type AsrPrompt = keyof typeof ASR_PROMPTS | 'none';
 
-function asrPromptFor(model: string | null): AsrPrompt {
+function asrPromptFor(model: string | null, asr: Tts['asr']): AsrPrompt {
   const set = process.env.TTS_ASR_PROMPT;
   if (set === 'guided' || set === 'short' || set === 'none') return set;
   if (set) throw new Error(`TTS_ASR_PROMPT must be guided, short or none, not "${set}"`);
+  if (asr === 'local') return 'none';
   return /4o|whisper/i.test(model ?? '') ? 'short' : 'guided';
 }
 
@@ -142,8 +151,12 @@ export class Tts {
   readonly provider: 'openai' | 'local' | 'none';
   readonly api: 'realtime' | 'speech';
   readonly model: string;
+  /** Who listens: OpenAI's transcription endpoint, Whisper on this machine, or nobody. */
+  readonly asr: 'openai' | 'local' | null;
   /** Transcription model for the listening check, or null when it is off / not configured. */
   readonly asrModel: string | null;
+  /** Share of a line's words a take must be heard right in to be kept without another try. */
+  readonly heardBar: number;
   /** What the transcriber is told. Can change during a run, if a guided prompt turns out wrong for the model. */
   asrPrompt: AsrPrompt;
   /** Things about the listening check worth telling the user. */
@@ -151,6 +164,8 @@ export class Tts {
   private dir: string;
   /** VoxCPM's helper process, once a line has needed it. */
   voxcpmHelper: VoxcpmHelper | null = null;
+  /** Whisper's helper process for TTS_ASR=local, once a clip has been listened to. */
+  whisperHelper: WhisperHelper | null = null;
   private referenceIds = new Map<string, string>();
   calls = 0;
   asrCalls = 0;
@@ -167,20 +182,24 @@ export class Tts {
     this.api = process.env.TTS_API === 'speech' ? 'speech' : 'realtime';
     if (this.api === 'speech' && !process.env.TTS_MODEL && this.provider === 'openai') throw new Error(SPEECH_NEEDS_MODEL);
     this.model = process.env.TTS_MODEL ?? (this.provider === 'local' ? 'supertonic-3' : 'gpt-realtime-2.1-mini');
-    // Listening check: on by default with OpenAI. With the local voice it is off unless TTS_ASR=openai, since the audio
-    // would then leave the machine.
+    // Listening check: on by default with OpenAI. With the local voice it is off unless TTS_ASR names a transcriber:
+    // local keeps the audio on this machine, openai sends it there.
     const asr = process.env.TTS_ASR;
-    if (asr && asr !== 'openai' && asr !== 'off') throw new Error(`TTS_ASR must be openai or off, not "${asr}"`);
-    const listens = asr !== 'off' && (this.provider === 'openai' || (this.provider === 'local' && asr === 'openai'));
-    this.asrModel = listens ? process.env.TTS_ASR_MODEL ?? 'gpt-transcribe' : null;
-    this.asrPrompt = asrPromptFor(this.asrModel);
+    if (asr && asr !== 'openai' && asr !== 'local' && asr !== 'off') throw new Error(`TTS_ASR must be openai, local or off, not "${asr}"`);
+    this.asr = this.provider === 'none' || asr === 'off' ? null
+      : asr === 'local' ? 'local' : this.provider === 'openai' || asr === 'openai' ? 'openai' : null;
+    this.asrModel = this.asr ? process.env.TTS_ASR_MODEL ?? (this.asr === 'local' ? WHISPER_MODEL : 'gpt-transcribe') : null;
+    this.asrPrompt = asrPromptFor(this.asrModel, this.asr);
+    // OpenAI's transcribers mishear an ordinary word now and then. Whisper here heard good clips word for word, so a
+    // single wrong case ending in a long line counts (references/porting.md).
+    this.heardBar = this.asr === 'local' ? 1 : 0.9;
     this.dir = join(cacheDir, 'tts');
     mkdirSync(this.dir, { recursive: true });
   }
 
   static MAX_TAKES = 3;
-  /** A take is kept without trying again when the transcriber heard it right (numbers exact, words at least 90 %) and it isn't too slow. */
-  goodTake(c: Clip, text: string, lang: Lang) { return !!c.heardOk && (c.heardMatch ?? 0) >= 0.9 && !this.slow(text, c.durationMs, lang); }
+  /** A take is kept without trying again when the transcriber heard it right (numbers exact, at least heardBar of the words) and it isn't too slow. */
+  goodTake(c: Clip, text: string, lang: Lang) { return !!c.heardOk && (c.heardMatch ?? 0) >= this.heardBar && !this.slow(text, c.durationMs, lang); }
 
   /** Does VoxCPM speak this language? */
   private voxcpm(lang: Lang) { return this.provider === 'local' && localEngine(lang) === 'voxcpm'; }
@@ -263,7 +282,7 @@ export class Tts {
       // Re-run the check on the stored transcript, so changes to the check apply without new API calls.
       const h = this.asrModel && m.heard != null ? checkHeard(text, m.heard, lang) : null;
       const c: Clip = { wav: `${base}.wav`, durationMs: m.durationMs, cached: true, transcript: m.transcript, match: m.match, heard: m.heard,
-        heardMatch: h?.score ?? m.heardMatch, heardOk: h?.ok ?? m.heardOk, heardProblems: h?.problems ?? m.heardProblems };
+        heardMatch: h?.score ?? m.heardMatch, heardOk: h?.ok ?? m.heardOk, heardProblems: h?.problems ?? m.heardProblems, heardBar: this.asrModel ? this.heardBar : undefined };
       if (this.asrModel && !this.goodTake(c, text, lang) && (m.takes ?? 1) < Tts.MAX_TAKES) return null; // synthesize() tries again
       return c;
     }
@@ -309,7 +328,8 @@ export class Tts {
   /** What a separate transcription model hears in the clip (numbers asked as words, to expose their case). */
   async transcribe(wavPath: string, lang: Lang, text = ''): Promise<string> {
     if (!this.asrModel) throw new Error('listening check is off');
-    const heard = await this.postTranscription(wavPath, lang, this.asrPrompt === 'none' ? null : ASR_PROMPTS[this.asrPrompt][lang]);
+    const prompt = this.asrPrompt === 'none' ? null : ASR_PROMPTS[this.asrPrompt][lang];
+    const heard = this.asr === 'local' ? await this.listenHere(wavPath, lang, prompt) : await this.postTranscription(wavPath, lang, prompt);
     // A model's name doesn't always tell which model it is, so the prompt can be wrong for it. Then the transcript
     // is the prompt and says nothing about the voice: listen again the safe way, instead of paying for a new take.
     if (this.asrPrompt === 'guided' && echoesPrompt(heard, ASR_PROMPTS.guided[lang], text)) {
@@ -320,9 +340,24 @@ export class Tts {
     return heard;
   }
 
+  /** Is Whisper ready here? Its Python and packages must be; the model is downloaded on first use if it is not. */
+  checkLocalListening() {
+    if (this.asr !== 'local') throw new Error('the listening check does not run on this machine');
+    return checkWhisper(this.asrModel!);
+  }
+
+  /** Whisper's helper hears the clip. It starts with the first clip and stays until close(). */
+  private async listenHere(wavPath: string, lang: Lang, prompt: string | null) {
+    this.whisperHelper ??= new WhisperHelper(this.asrModel!);
+    const heard = await this.whisperHelper.listen({ wav: wavPath, lang, ...(prompt ? { prompt } : {}) });
+    this.asrCalls++;
+    return heard;
+  }
+
   /** Does the transcription model answer? Half a second of silence finds a wrong model name or key. */
   async checkTranscription(): Promise<void> {
     if (!this.asrModel) return;
+    if (this.asr === 'local') { this.checkLocalListening(); return; }
     const samples = 8000;
     const wav = Buffer.alloc(44 + samples * 2);
     wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
@@ -447,9 +482,9 @@ export class Tts {
     if (!existsSync(out)) throw new Error('VoxCPM voice: the helper wrote no file');
   }
 
-  /** Stop what the voice keeps running: VoxCPM's helper holds the model in memory until then. */
+  /** Stop the helpers the voice and the listening check keep running: they hold their models in memory until then. */
   async close() {
-    await this.voxcpmHelper?.close();
+    await Promise.all([this.voxcpmHelper?.close(), this.whisperHelper?.close()]);
   }
 
   /** A clip stored before pauses were shortened gets the same treatment now; its words don't change, so no new check. */
@@ -481,7 +516,7 @@ export class Tts {
       if (!this.asrModel) return {};
       const heard = await this.transcribe(wav, lang, text);
       const r = checkHeard(text, heard, lang);
-      return { heard, heardMatch: r.score, heardOk: r.ok, heardProblems: r.problems };
+      return { heard, heardMatch: r.score, heardOk: r.ok, heardProblems: r.problems, heardBar: this.heardBar };
     };
 
     // Right words first, then not too slow, then how close the words are.
@@ -493,7 +528,7 @@ export class Tts {
       const m = this.capStoredPauses(base);
       takes = m.takes ?? 1;
       const h = m.heardChecked === this.asrModel && m.heard != null
-        ? (({ ok, score, problems }) => ({ heard: m.heard, heardMatch: score, heardOk: ok, heardProblems: problems }))(checkHeard(text, m.heard, lang))
+        ? (({ ok, score, problems }) => ({ heard: m.heard, heardMatch: score, heardOk: ok, heardProblems: problems, heardBar: this.heardBar }))(checkHeard(text, m.heard, lang))
         : await listen(`${base}.wav`);
       copyFileSync(`${base}.wav`, `${base}.try0.wav`);
       best = { wav: `${base}.try0.wav`, durationMs: m.durationMs, cached: true, transcript: m.transcript, match: m.match, ...h };

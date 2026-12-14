@@ -158,6 +158,8 @@ try {
     log(`\nrecorded ${(durationMs / 1000).toFixed(1)}s (${frames} frames), ${(cut / 1000).toFixed(1)}s cut, ${tts.calls} TTS calls, ${tts.asrCalls} listening checks (${tts.asrModel ?? 'off'})`);
     const vox = tts.voxcpmHelper;
     if (vox?.lines) log(`  VoxCPM on ${oneLine(vox.device)}: model loaded in ${vox.loadSeconds.toFixed(0)} s, ${vox.lines} lines made in ${vox.seconds.toFixed(0)} s`);
+    const ear = tts.whisperHelper;
+    if (ear?.lines) log(`  Whisper on ${oneLine(ear.device)}: model loaded in ${ear.loadSeconds.toFixed(0)} s, ${ear.lines} clips heard in ${ear.seconds.toFixed(0)} s`);
     for (const m of tts.mismatches) log(`  ! voice still said something else after retries: heard "${m.transcript.slice(0, 80)}" for "${m.text.slice(0, 80)}"`);
     for (const t of tts.slowLines) log(`  ! every take of this line came out slow, so the best one was kept: "${t.slice(0, 80)}"`);
     if (!o['no-render']) {

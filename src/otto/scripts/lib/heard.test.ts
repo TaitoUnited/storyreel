@@ -73,3 +73,10 @@ test('Finnish numbers heard as digits are reported, because their case was not c
   assert.equal(digits.caseUnchecked.length, 1);
   assert.deepEqual(checkHeard(line, 'Tavarat pakataan kolmeenkymmeneenviiteen laatikkoon.', 'fi').caseUnchecked, []);
 });
+
+test('a hyphen between words is spelling, not speech, so a transcriber may leave it out', () => {
+  const line = 'Sovellus avautui Laitteet-sivulle.';
+  assert.equal(checkHeard(line, 'Sovellus avautui laitteet sivulle.', 'fi').score, 1);
+  assert.equal(checkHeard(line, 'Sovellus avautui Laitteet-sivulle.', 'fi').score, 1);
+  assert.ok(checkHeard(line, 'Sovellus avautui laitteet sivulla.', 'fi').score < 1, 'a wrong ending still counts');
+});

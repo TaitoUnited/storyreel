@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve, startChrome, tempDir, type TestChrome } from './helpers.ts';
 
@@ -75,6 +75,19 @@ test('a language set to VoxCPM without its Python fails and says what to set', a
   // Set but empty, so a .env.local in the skill folder cannot fill them in.
   const r = await run(['--port', '1'], { TTS_PROVIDER: 'local', TTS_LOCAL_ENGINE_FI: 'voxcpm', OTTO_VOXCPM_PYTHON: '', TTS_VOICE_FI: '' });
   assert.match(r.out, /FAIL\s+narration: local, voxcpm2 for fi and supertonic-3 for en, voices fi=the model's own en=F1: .*set OTTO_VOXCPM_PYTHON/);
+});
+
+test('the local listening check: no Python fails, and a model not downloaded yet is a warning with the command that downloads it', async () => {
+  const none = await run(['--port', '1'], { TTS_PROVIDER: 'local', TTS_ASR: 'local', OTTO_ASR_PYTHON: '', OTTO_VOXCPM_PYTHON: '' });
+  assert.match(none.out, /FAIL\s+listening check: the local listening check has no Python to run with: set OTTO_ASR_PYTHON/);
+  const python = join(tempDir('whisper'), 'python');
+  writeFileSync(python, '#!/bin/sh\necho \'{"ok": true, "missing": [], "cached": false, "device": "mps"}\'\n');
+  chmodSync(python, 0o755);
+  const r = await run(['--port', '1'], { TTS_PROVIDER: 'local', TTS_ASR: 'local', OTTO_ASR_PYTHON: python });
+  assert.match(r.out, /warn\s+listening check: openai\/whisper-large-v3 on this machine \(mps\): the model is not downloaded yet, so the first line waits for it, about 3 GB/);
+  assert.match(r.out, /fix: ".*python" ".*whisper-listen\.py" "openai\/whisper-large-v3" "--download"/);
+  const off = await run(['--port', '1'], { TTS_PROVIDER: 'local', TTS_ASR: '' });
+  assert.match(off.out, /warn\s+listening check: off.*\n\s+fix: TTS_ASR=local turns it on with Whisper on this machine/);
 });
 
 test('the speech endpoint without a model is a problem with its fix, not a crash', async () => {

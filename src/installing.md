@@ -8,7 +8,7 @@ storyreel is the folder `src/otto/`: the skill (`SKILL.md`), its scripts and ref
 - **A UI skill for your app,** so the agent knows how to sign in and move around: [references/ui-skill.md](otto/references/ui-skill.md) explains it, with a template in `src/otto/templates/`.
 - **Settings and keys** go in `.env.local` in the skill folder ([porting.md](otto/references/porting.md)). The skill's `.gitignore` keeps it out of git.
 - **Spoken lines** are cached in the skill folder's `.cache/tts/`, so a new recording pays only for changed lines.
-- **A local voice,** if you want one: `pipx install supertonic` adds the `supertonic` command.
+- **A local voice,** if you want one: `pipx install supertonic` adds the `supertonic` command. Whisper can check what it said, on the same machine ([porting.md](otto/references/porting.md), Listening check).
 - **Each video** lands next to its storyboard: `video.mp4`, `poster.jpg`, captions and chapters, and the `review/` and `work/` folders.
 
 Then ask your agent for a video of a story, such as "make a video of PROJ-101". [SKILL.md](otto/SKILL.md) tells it how.
