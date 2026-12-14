@@ -6,7 +6,7 @@ Your coding agent built a story. With storyreel it shows you that the story work
 of the real app, one chapter per acceptance criterion, ready to attach to the ticket. This one is of
 the example app, narrated to say what storyreel does:
 
-https://github.com/user-attachments/assets/7291071f-d7ce-4424-beee-059f89e764a9
+https://github.com/user-attachments/assets/62a5032c-81c4-4e7d-b97d-2091025e8a19
 
 The agent writes a short storyboard, tries it in a quick dry run and records in one go. storyreel
 then checks its own video: a chapter and an on-screen check for every criterion, a mark on every part
