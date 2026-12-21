@@ -17,7 +17,7 @@ function newDemo() {
   process.env.TTS_PROVIDER = 'none';
   const demo = new Demo({
     mode: 'record', session: s, pace: PACES.brisk, lang: 'en', tts: new Tts(tempDir('tts')), capture: null, timeline,
-    story: { key: 'T-1', title: 'Test', summary: 'A story', acceptance: [] } as never, footer: '', log: () => {},
+    story: { key: 'T-1', title: 'Test', summary: 'A story' } as never, footer: '', log: () => {},
   });
   return { demo, timeline };
 }

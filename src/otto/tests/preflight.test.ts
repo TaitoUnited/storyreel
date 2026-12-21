@@ -72,8 +72,8 @@ test('a font the machine lacks is pointed out', async () => {
 });
 
 test('a language set to VoxCPM without its Python fails and says what to set', async () => {
-  // Set but empty, so a .env.local in the skill folder cannot fill them in.
-  const r = await run(['--port', '1'], { TTS_PROVIDER: 'local', TTS_LOCAL_ENGINE_FI: 'voxcpm', OTTO_VOXCPM_PYTHON: '', TTS_VOICE_FI: '' });
+  // Every voice setting is set here, some to nothing, so a .env.local in the skill folder cannot fill one in.
+  const r = await run(['--port', '1'], { TTS_PROVIDER: 'local', TTS_LOCAL_ENGINE_FI: 'voxcpm', TTS_LOCAL_ENGINE_EN: 'supertonic', OTTO_VOXCPM_PYTHON: '', TTS_VOICE_FI: '', TTS_VOICE_EN: '' });
   assert.match(r.out, /FAIL\s+narration: local, voxcpm2 for fi and supertonic-3 for en, voices fi=the model's own en=F1: .*set OTTO_VOXCPM_PYTHON/);
 });
 

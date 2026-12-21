@@ -66,7 +66,7 @@ function enNumber(word: string): { value: number; scale?: number } | null {
 
 /** Words, with each run of number words or a digit group collapsed into one token carrying its value. */
 export function tokens(text: string, lang: 'fi' | 'en'): Tok[] {
-  // Number words never run across a full stop or comma ("kriteeri kolme. Yhteenveto…").
+  // Number words never run across a full stop or comma ("luku kolme. Yhteenveto…").
   const parts = text.split(/[.,;:!?]+(?=\s|$)/);
   if (parts.length > 1) return parts.flatMap((p) => tokens(p, lang));
   const words = text

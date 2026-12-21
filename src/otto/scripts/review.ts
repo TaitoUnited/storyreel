@@ -94,13 +94,7 @@ export async function review(dir: string, opts: { log?: (s: string) => void } = 
     if (info.clamped) add('warn', `Callout had no free side and was squeezed in: ${name}`, at(e.t));
   }
 
-  // --- coverage: acceptance criteria and changed UI ---
-  const acs = (tl.meta.acceptance as Array<{ id: string }>) ?? [];
-  for (const ac of acs) {
-    const ch = tl.chapters.find((c) => c.id === ac.id);
-    if (!ch) add('error', `No chapter for ${ac.id}`);
-    else if (!ch.verified) add('warn', `${ac.id} has no verify() callout`);
-  }
+  // --- coverage: changed UI ---
   const anns = tl.events.filter((e) => e.type === 'annotate');
   for (const sel of (tl.meta.changedUi as string[]) ?? []) {
     // Counts when an annotation showed that element (same element, inside or around it).

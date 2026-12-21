@@ -1,31 +1,40 @@
-// The README's video: the example story, narrated to say what storyreel does.
+// The README's video: the example story, told in four voices.
 // node src/otto/scripts/record.ts src/assets/demo/storyboard.ts
 import { storyboard } from '../../otto/scripts/lib/storyboard.ts';
 import example from '../../examples/tasks-app/storyboard.ts';
-import { rowOf, uniqueTitle } from '../../examples/tasks-app/ui-skill/scripts/tasks.ts';
+import { addTask, rowOf, uniqueTitle } from '../../examples/tasks-app/ui-skill/scripts/tasks.ts';
 
 const urgent = uniqueTitle('Call the landlord');
 const spare = uniqueTitle('Tidy the storeroom');
 
+// The clones' reference clips are this machine's TTS_VOICE_FI and TTS_VOICE_EN.
+const english = { lang: 'en', engine: 'supertonic' } as const;
+const finnish = { lang: 'fi', engine: 'supertonic' } as const;
+const ownFinnish = { lang: 'fi', engine: 'voxcpm' } as const;
+const ownEnglish = { lang: 'en', engine: 'voxcpm' } as const;
+
 export default storyboard({
   ...example,
 
-  scenes: async (demo) => {
-    await demo.titleCard({ say: 'storyreel made this video. A coding agent built story {TASK-7|task 7} in a small example app, and now it shows that the story works.' });
+  // The task to delete and the new task's title are in place before the camera runs.
+  setup: async (ui) => {
+    await example.setup?.(ui);
+    await addTask(ui, { title: spare });
+    await ui.fill('#title', urgent);
+  },
 
-    await demo.chapter('AC1');
-    demo.say('Each acceptance criterion gets a chapter of its own, and the banner at the top keeps it in view.');
-    demo.say('storyreel marks what the change added, here a new field.');
-    await demo.annotate('#priority', { title: 'Priority', text: 'Low, Normal or High. Normal unless you choose otherwise.', spotlight: true });
-    demo.say('It uses the app the way a person would, with a cursor you can follow.');
-    await demo.fill('#title', urgent);
+  scenes: async (demo) => {
+    await demo.titleCard({ say: 'storyreel made this video of a small change, in four voices.', voice: english });
+
+    await demo.chapter('English voice', { announce: false });
+    demo.say('This is the English voice. New tasks get a priority, a new field in the form.', { voice: english });
+    await demo.annotate('#priority', { title: 'Priority', text: 'Low, Normal or High.', spotlight: true });
     await demo.select('#priority', 'High');
     await demo.click('[data-testid=add-task]');
-    demo.say('Then it checks the result on screen. A failed check stops the recording instead of filming a broken app.');
     await demo.verify(`${rowOf(urgent)} [data-testid=priority]`, 'Saved with priority High', { contains: 'High' });
 
-    await demo.chapter('AC2');
-    demo.say('A check can also read the page. Here it makes sure the new task is among the urgent ones at the top.');
+    await demo.chapter('Finnish voice', { announce: false });
+    demo.say('Tämä on suomenkielinen ääni. Kiireellinen tehtävä nousi listan kärkeen.', { voice: finnish });
     const order = await demo.eval((t: string) => {
       const rows = [...document.querySelectorAll('[data-testid=tasks] tbody tr')] as HTMLElement[];
       const priorities = rows.map((r) => r.querySelector('[data-testid=priority]')!.textContent);
@@ -35,35 +44,18 @@ export default storyboard({
     if (order.mine > order.lastHigh) throw new Error('The new task should be among the High priority tasks');
     await demo.verify(rowOf(urgent), 'Urgent tasks come first');
 
-    await demo.chapter('AC3');
-    await demo.offCamera(async (ui) => {
-      await ui.fill('#title', spare);
-      await ui.click('[data-testid=add-task]');
-      await ui.waitFor(rowOf(spare));
-    });
-    demo.say('A screen capture misses the browser\'s own dialogs, so storyreel draws a look-alike with the real text.');
-    await demo.annotate(`${rowOf(spare)} [data-testid=delete]`, { badge: 'CHANGED', title: 'Delete', text: 'Asks for confirmation.', previously: 'Deleted right away.' });
+    await demo.chapter('Your own voice, in Finnish', { announce: false });
+    demo.say('Tämä taas on oma ääneni, kloonattu äänitteestä. Poisto kysyy nyt ensin vahvistusta. Jos perun, tehtävä säilyy.', { voice: ownFinnish });
+    await demo.annotate(`${rowOf(spare)} [data-testid=delete]`, { badge: 'CHANGED', title: 'Delete', text: 'Asks for confirmation.', previously: 'Deleted right away.', hold: 3200 });
+    await demo.click(`${rowOf(spare)} [data-testid=delete]`, { dialog: { accept: false } });
+    await demo.verify(rowOf(spare), 'Still here after Cancel');
+
+    await demo.chapter('Your own voice, in English', { announce: false });
+    demo.say('And this is the same voice in English. After confirming, the task is gone.', { voice: ownEnglish });
     await demo.click(`${rowOf(spare)} [data-testid=delete]`);
     await demo.waitFor(rowOf(spare), { hidden: true });
     await demo.verify('[data-testid=tasks]', 'Gone after confirming');
 
-    // One line in each voice. The clones' reference clips are this machine's TTS_VOICE_EN and TTS_VOICE_FI.
-    await demo.say('It narrates in English or Finnish, with voices that run on your machine, and even in your own voice.', { wait: true });
-    const line = {
-      en: 'Every acceptance criterion gets its own chapter and a check you can see on screen.',
-      fi: 'Jokainen hyväksymiskriteeri saa oman lukunsa ja ruudulla näkyvän tarkistuksen.',
-    };
-    const voices = [
-      ['Supertonic, English voice F1', { lang: 'en', engine: 'supertonic' }],
-      ['Supertonic, Finnish voice M1', { lang: 'fi', engine: 'supertonic' }],
-      ['VoxCPM2, English, cloned from the maintainer\'s voice', { lang: 'en', engine: 'voxcpm' }],
-      ['VoxCPM2, Finnish, cloned from the maintainer\'s voice', { lang: 'fi', engine: 'voxcpm' }],
-    ] as const;
-    for (const [i, [name, voice]] of voices.entries()) {
-      await demo.chapter(`Voice ${i + 1}`, name, { announce: false });
-      await demo.say(line, { voice, wait: true });
-    }
-
-    await demo.outroCard({ say: 'The summary ticks each criterion that had a check. Ask your coding agent for a video of your own story.' });
+    await demo.outroCard({ say: 'Ask your coding agent for a video of your own change.', voice: ownEnglish });
   },
 });

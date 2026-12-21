@@ -144,7 +144,7 @@ export const PAUSE_CAP_MS = 400;
 /**
  * A take this slow (letters per second at speed 1.0, scaled by the speed in use) is tried again, like one with wrong
  * words. About three quarters of these voices' normal rate: English runs near 11, Finnish near 13. Lines of fewer than
- * six words are not judged, because a short heading such as "Acceptance criterion 2." is always read slowly.
+ * six words are not judged, because a short heading such as "Tasks have a priority." is always read slowly.
  */
 const PACE_FLOOR: Record<Lang, number> = { en: 8.5, fi: 9.5 };
 

@@ -15,16 +15,16 @@ const face = (weight: number) => {
   return `@font-face { font-family: Archivo; font-weight: ${weight}; src: url(data:font/woff2;base64,${data}) format('woff2'); }`;
 };
 
-const CHIPS = ['One chapter per criterion', 'Marks what changed', 'Checks on screen', 'Captions and a voice'];
+const CHIPS = ['One chapter per change', 'Marks what changed', 'Checks on screen', 'Captions and a voice'];
 
-// A strip of film: three frames, one per acceptance criterion, each ticked, and a cursor on the middle one.
+// A strip of film: three frames, one per chapter, each ticked, and a cursor on the middle one.
 function reel(): string {
   const holes = Array.from({ length: 14 }, (_, i) =>
     `<rect x="${14 + i * 30}" y="30" width="14" height="10" rx="3"/><rect x="${14 + i * 30}" y="160" width="14" height="10" rx="3"/>`).join('');
   const frames = [0, 1, 2].map((k) => {
     const x = 16 + k * 132;
     return `<rect x="${x}" y="50" width="122" height="100" rx="8" fill="#fff"/>
-      <text x="${x + 12}" y="74" font-family="Archivo" font-weight="600" font-size="15" letter-spacing="2" fill="#e8491d">AC${k + 1}</text>
+      <text x="${x + 12}" y="74" font-family="Archivo" font-weight="600" font-size="18" fill="#e8491d">${k + 1}</text>
       <rect x="${x + 12}" y="88" width="70" height="7" rx="3.5" fill="#dadce0"/>
       <rect x="${x + 12}" y="102" width="48" height="7" rx="3.5" fill="#dadce0"/>
       <path d="M${x + 70} ${118} l11 11 l24 -28" fill="none" stroke="#e8491d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;

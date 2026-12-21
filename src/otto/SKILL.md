@@ -1,13 +1,13 @@
 ---
 name: storyreel
-description: Record a narrated, human-paced demo video (mp4) of an implemented story - visible cursor, highlighted and annotated changes, one chapter per acceptance criterion, captions and TTS voice in the story's language. Runs as its own pass after implementation and e2e testing. Invoke when asked to "make a video of <KEY>", "record the change", "video for QA/review" or "/storyreel".
+description: Record a narrated, human-paced demo video (mp4) of an implemented story - visible cursor, highlighted and annotated changes, one chapter per change, captions and TTS voice in the story's language. Runs as its own pass after implementation and e2e testing. Invoke when asked to "make a video of <KEY>", "record the change", "video for QA/review" or "/storyreel".
 ---
 
 # storyreel: story videos
 
 You write a **storyboard** (a small TypeScript file) that walks through the change the way a person would show it to a colleague. The toolkit plays it at human pace while recording, narrates it, and renders an mp4. You never record while you think: you iterate on the storyboard with fast dry runs, then record in one go.
 
-The video is for reviewers, QA and stakeholders who have not seen the code. It answers: *what changed, where is it, and does each acceptance criterion work?*
+The video is for reviewers, QA and stakeholders who have not seen the code. It answers: *what changed, where is it, and does it work?*
 
 Everything runs with plain `node` (26 LTS or newer, no install) plus `ffmpeg`. Scripts are in `scripts/` next to this file; below, `$OTTO` is this skill's directory.
 
@@ -22,7 +22,7 @@ Everything runs with plain `node` (26 LTS or newer, no install) plus `ffmpeg`. S
 
 ### 1. Gather
 
-- The story with acceptance criteria and design images (from your issue tracker, e.g. with [lassi](https://github.com/wonna-fi/lassi), a Jira CLI for coding agents: `lassi jira issue get <KEY> --all`; or the story file you were given).
+- The story and its design images (from your issue tracker, e.g. with [lassi](https://github.com/wonna-fi/lassi), a Jira CLI for coding agents: `lassi jira issue get <KEY> --all`; or the story file you were given).
 - The diff: `git diff <base>...HEAD --stat` in the app repo, then the UI files.
 - If an e2e pass ran: its notes, screenshots and the test data it used. Reuse that test data.
 - Any decisions recorded for the issue (a decisions file, PR description or ticket comments): decisions that change behaviour belong in the video.
@@ -71,7 +71,6 @@ export default storyboard({
   story: {
     key: 'PROJ-101', title: '…', type: 'Story', language: 'en', app: 'MyApp',
     summary: 'One sentence: who gets what, and why.',
-    acceptance: [{ id: 'AC1', text: '…' }, { id: 'AC2', text: '…' }],
     changes: ['Short bullet per visible change'],          // title card
     changedUi: ['#new-field', '[data-testid=new-column]'],  // from step 2
     testData: 'Test data: Maija Meikäläinen (customer 1001)',
@@ -80,19 +79,19 @@ export default storyboard({
   setup: async (ui) => { await login(ui); await ui.goto('/start/page'); },
   scenes: async (demo) => {
     await demo.titleCard({ say: '…' });
-    await demo.chapter('AC1');                 // banner + spoken "Acceptance criterion 1. …"
+    await demo.chapter('What changed, in a few words');   // banner, and the title read aloud
     demo.say('Where we are and what we do next.');
     await demo.click('…');
     await demo.annotate('#new-field', { title: 'New field', text: 'What it does, in one line.' });
     await demo.verify('…', 'What the viewer should now see');
-    // … one chapter per AC …
+    // … one chapter per change …
     await demo.outroCard({ say: '…' });
   },
 });
 ```
 
 Rules:
-- **One chapter per acceptance criterion**, in story order, each ending with at least one `verify()` that shows the criterion holding. The outro card ticks the ACs that had a verify.
+- **One chapter per change**, in the order a person would show them, each titled with what changed ("Deleting asks first"). End a chapter with a `verify()` where it has a result to show. The summary card lists the chapters and ticks the ones that had a verify.
 - **Annotate every changed element** the first time it appears: `badge` NEW (default), CHANGED or REMOVED; a short `title`; one-line `text`. Use `previously` for changed behaviour ("Previously: free text"). Use `spotlight: true` for the single most important new element.
 - **Narrate like a colleague sitting next to the viewer**: say where we are and what happens next, before or while it happens. 1-2 short sentences per line, plain words, no UI-test jargon, no selectors. `say()` returns immediately so the actions continue while it plays; the next `say()` waits for the previous one.
 - **Numbers the voice says**: write `{written|spoken}`, e.g. `Tavarat pakataan {35|kolmeenkymmeneenviiteen} laatikkoon`. Captions keep the digits; the voice gets words. In Finnish this is required: digits carry no case and the voice reads them in the base form. A listening check transcribes every line and resynthesizes it when the voice said something else.
@@ -100,7 +99,7 @@ Rules:
 - **English UI labels in Finnish narration**: as on screen, never Finnicized, and never with a Finnish ending attached (the voice then says "Customs-vaihe" the Finnish way). Keep the word apart (`{Customs-vaihe|uusi vaihe, Customs,}`) or use the Finnish word and let the callout show the label.
 - **Use the app's flow functions** for navigation (`openCustomer(demo, 1001)`), so paths stay in one place. Pass `demo` as the driver: it is the same interface, human-paced.
 - Use `demo.offCamera(async (ui) => …)` for steps nobody needs to watch (long form fills unrelated to the story).
-- Keep it short: about 20-40 s per acceptance criterion, 1-3 minutes in total.
+- Keep it short: about 20-40 s per chapter, 1-3 minutes in total.
 - Annotate a specific part of very large elements (a table's header row, one row) rather than the whole thing; a callout cannot sit next to something that fills the screen.
 - Never put credentials in the storyboard; the flow scripts read them from env.
 - Make the checks strict where a callout alone could lie: `verify(sel, title, { contains })`, or read data with `demo.eval(...)` and `throw` when it is wrong ("every listed task is High, and mine is among them"). The run then fails instead of filming a broken state.
@@ -113,7 +112,7 @@ The full API with all options: `references/storyboard-api.md`. Narration and ann
 node $OTTO/scripts/record.ts videos/<KEY>/storyboard.ts --dry
 ```
 
-Runs the whole flow fast, without recording or TTS, and checks every selector. **Always dry-run before recording**: it also writes the narration list that the recording synthesizes up front (otherwise lines are synthesized mid-recording and that time is cut out). Fix failures (the message names the step; `work/failure.png` shows the page). It also warns about ACs without a chapter or verify and changed UI never annotated. Repeat until clean. Use `node $OTTO/scripts/preview.ts <url> --annotate 'selector::title::text' [--placement right]` to check a callout's placement on a live page without recording. It reuses the browser's cookies, so after a dry run it opens pages signed in.
+Runs the whole flow fast, without recording or TTS, and checks every selector. **Always dry-run before recording**: it also writes the narration list that the recording synthesizes up front (otherwise lines are synthesized mid-recording and that time is cut out). Fix failures (the message names the step; `work/failure.png` shows the page). It also warns about changed UI never annotated. Repeat until clean. Use `node $OTTO/scripts/preview.ts <url> --annotate 'selector::title::text' [--placement right]` to check a callout's placement on a live page without recording. It reuses the browser's cookies, so after a dry run it opens pages signed in.
 
 ### 6. Record
 
@@ -127,7 +126,7 @@ Takes about as long as the video plus a minute. It synthesizes the narration fir
 
 Open `videos/<KEY>/review/review.md`, look at the contact sheets `review/sheet-*.jpg` (and single frames `review/frame-NNN.jpg` where needed). Check:
 - Every action is visible: cursor on target, callouts readable and not covering what is being explained.
-- Each AC chapter shows the criterion actually holding (the verify callout is on the right element, with the right state).
+- Each chapter shows its change actually working (a verify callout is on the right element, with the right state).
 - No error states, empty pages or loading spinners you did not intend.
 - Narration matches what is on screen at that moment, in the right language.
 
