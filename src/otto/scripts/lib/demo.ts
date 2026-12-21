@@ -10,7 +10,7 @@ import type { Cut, Timeline, TimelineEvent } from './timeline.ts';
 import { checkFilled, deleteSelection, FastDriver, KEYS, optionIndex, pressKey, selectField, setSelect, type UI, type WaitOpts } from './fast-driver.ts';
 import { showsLink } from './links.ts';
 import { readingMs, type Pace } from './pacing.ts';
-import { Tts, type Lang } from './tts.ts';
+import { Tts, type Lang, type LocalEngine } from './tts.ts';
 import { LABELS, pick, pickRaw, spoken as spokenForm, written, type Localized, type Story } from './storyboard.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
@@ -81,7 +81,7 @@ export class Demo implements UI {
   private stepNo = 0;
   private currentChapter: string | null = null;
   /** Narration lines seen (dry runs write these for TTS prefetch). */
-  readonly lines: Array<{ text: string; lang: Lang; caption?: string }> = [];
+  readonly lines: Array<{ text: string; lang: Lang; engine?: LocalEngine; caption?: string }> = [];
   /** Problems found while running; reported by review. */
   readonly warnings: string[] = [];
 
@@ -580,26 +580,29 @@ export class Demo implements UI {
   /**
    * Narrate a line (TTS + caption). Returns immediately so actions continue while it plays;
    * the next say() waits until this one has finished. Use `await demo.say(..., { wait: true })` to block.
+   * `voice` speaks this one line in another language, or with the local voice in another engine than its language's.
    */
-  async say(text: Localized, opts: { wait?: boolean } = {}) {
-    const raw = pickRaw(text, this.c.lang);
+  async say(text: Localized, opts: { wait?: boolean; voice?: { lang?: Lang; engine?: LocalEngine } } = {}) {
+    const lang = opts.voice?.lang ?? this.c.lang;
+    const engine = opts.voice?.engine;
+    const raw = pickRaw(text, lang);
     const caption = written(raw);
     const voice = spokenForm(raw);
-    this.lines.push({ text: voice, lang: this.c.lang, caption });
+    this.lines.push({ text: voice, lang, ...(engine ? { engine } : {}), caption });
     if (this.dry) return;
-    const started = this.sayChain.then(() => this.speak(caption, voice));
+    const started = this.sayChain.then(() => this.speak(caption, voice, lang, engine));
     this.sayChain = started.catch((e) => { this.speechError = e as Error; });
     await this.sayChain;
     if (opts.wait) await this.waitSpeech();
   }
 
-  private async speak(line: string, voice: string) {
+  private async speak(line: string, voice: string, lang = this.c.lang, engine?: LocalEngine) {
     await this.speechIdle(this.c.pace.speechGap);
-    let clip = this.c.tts.cached(voice, this.c.lang);
+    let clip = this.c.tts.cached(voice, lang, engine);
     if (!clip) {
       const cutStart = this.now();
       this.c.log(`        (synthesizing narration)`);
-      clip = await this.c.tts.synthesize(voice, this.c.lang);
+      clip = await this.c.tts.synthesize(voice, lang, engine);
       this.addCut(cutStart, this.now(), 'tts');
     }
     const t = this.now();

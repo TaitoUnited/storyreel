@@ -13,7 +13,8 @@ then checks its own video: a chapter and an on-screen check for every criterion,
 the change touched. A failed check stops the recording, so it never films a broken app.
 
 It's a skill for coding agents such as Claude Code. It needs Node 26, ffmpeg and Chrome, nothing to
-npm install, and speaks with a local voice or OpenAI's.
+npm install, and speaks English or Finnish with a local voice, OpenAI's, or your own voice through
+VoxCPM2.
 
 **Docs:** [try the example](src/docs/try-it.md), [install it](src/installing.md), [what it
 checks](src/docs/checks.md), [limitations](src/docs/limitations.md), [storyboard

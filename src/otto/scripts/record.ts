@@ -136,8 +136,8 @@ try {
     // Prefetch narration from the last dry run so recording never waits on the TTS API.
     const narr = join(workDir, 'narration.json');
     if (existsSync(narr) && tts.provider !== 'none') {
-      const { lines } = JSON.parse(readFileSync(narr, 'utf8'));
-      const n = await tts.prefetch(lines.filter((l: { lang: string }) => l.lang === lang));
+      const dry = JSON.parse(readFileSync(narr, 'utf8'));
+      const n = dry.lang === lang ? await tts.prefetch(dry.lines) : 0;
       if (n) log(`synthesized or checked ${n} narration lines (${tts.provider}, listening check: ${tts.asrModel ?? 'off'})`);
     }
     capture = new Capture(session, { fps, width: Math.round(viewport.width * viewport.dpr), height: Math.round(viewport.height * viewport.dpr) });

@@ -174,6 +174,29 @@ test('the cache key tells the engines and the reference voices apart, and Supert
   await assert.rejects(key({ TTS_LOCAL_ENGINE_FI: 'voxpcm' }), /TTS_LOCAL_ENGINE_FI must be supertonic or voxcpm/);
 });
 
+test('a line can ask for the other engine: Supertonic then speaks its preset voice, though the language names a reference clip', async () => {
+  const vox = standIn();
+  const st = supertonicStandIn();
+  const ref = reference('voice.wav', 220);
+  const cache = tempDir('cache');
+  const text = 'Kaksi riviä on valmiina.';
+  await withVoice({ TTS_LOCAL_ENGINE: 'voxcpm', OTTO_VOXCPM_PYTHON: vox.bin, OTTO_LOCAL_TTS: st.bin, TTS_VOICE_FI: ref }, async () => {
+    const tts = new Tts(cache);
+    assert.deepEqual([tts.modelFor('fi', 'supertonic'), tts.voiceFor('fi', 'supertonic').voice, tts.speedFor('fi', 'supertonic')], ['supertonic-3', 'M1', 1]);
+    assert.notEqual(tts.key(text, 'fi', 'supertonic'), tts.key(text, 'fi'));
+    // The same text in both engines is two lines to make, not one.
+    assert.equal(await tts.prefetch([{ text, lang: 'fi' }, { text, lang: 'fi', engine: 'supertonic' }]), 2);
+    assert.equal(vox.requests().length, 1);
+    const args = readFileSync(st.log, 'utf8').split('\n');
+    assert.deepEqual(args.slice(args.indexOf('--voice'), args.indexOf('--voice') + 2), ['--voice', 'M1']);
+    assert.equal(JSON.parse(readFileSync(tts.cached(text, 'fi', 'supertonic')!.wav!.replace(/wav$/, 'json'), 'utf8')).model, 'supertonic-3');
+    await tts.close();
+  });
+  await withVoice({ OPENAI_API_KEY: 'sk-test' }, () => {
+    assert.throws(() => new Tts(cache).cached(text, 'fi', 'supertonic'), /TTS_PROVIDER=local/);
+  });
+});
+
 test('VoxCPM has no speed setting and may change voice without a reference, and the review is told both', async () => {
   const st = supertonicStandIn();
   await withVoice({ TTS_PROVIDER: 'local', OTTO_LOCAL_TTS: st.bin, TTS_LOCAL_ENGINE_FI: 'voxcpm', TTS_SPEED_FI: '0.8' }, () => {

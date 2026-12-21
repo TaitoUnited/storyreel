@@ -47,6 +47,23 @@ export default storyboard({
     await demo.waitFor(rowOf(spare), { hidden: true });
     await demo.verify('[data-testid=tasks]', 'Gone after confirming');
 
+    // One line in each voice. The clones' reference clips are this machine's TTS_VOICE_EN and TTS_VOICE_FI.
+    await demo.say('It narrates in English or Finnish, with voices that run on your machine, and even in your own voice.', { wait: true });
+    const line = {
+      en: 'Every acceptance criterion gets its own chapter and a check you can see on screen.',
+      fi: 'Jokainen hyväksymiskriteeri saa oman lukunsa ja ruudulla näkyvän tarkistuksen.',
+    };
+    const voices = [
+      ['Supertonic, English voice F1', { lang: 'en', engine: 'supertonic' }],
+      ['Supertonic, Finnish voice M1', { lang: 'fi', engine: 'supertonic' }],
+      ['VoxCPM2, English, cloned from the maintainer\'s voice', { lang: 'en', engine: 'voxcpm' }],
+      ['VoxCPM2, Finnish, cloned from the maintainer\'s voice', { lang: 'fi', engine: 'voxcpm' }],
+    ] as const;
+    for (const [i, [name, voice]] of voices.entries()) {
+      await demo.chapter(`Voice ${i + 1}`, name, { announce: false });
+      await demo.say(line, { voice, wait: true });
+    }
+
     await demo.outroCard({ say: 'The summary ticks each criterion that had a check. Ask your coding agent for a video of your own story.' });
   },
 });
