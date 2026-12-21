@@ -7,9 +7,10 @@ import { addTask, rowOf, uniqueTitle } from '../../examples/tasks-app/ui-skill/s
 const urgent = uniqueTitle('Call the landlord');
 const spare = uniqueTitle('Tidy the storeroom');
 
-// The clones' reference clips are this machine's TTS_VOICE_FI and TTS_VOICE_EN.
+// The clones' reference clips are this machine's TTS_VOICE_FI and TTS_VOICE_EN. The Finnish voice is one VoxCPM2
+// made in its own voice: without a clip to copy, VoxCPM2 would pick another voice on every take.
 const english = { lang: 'en', engine: 'supertonic' } as const;
-const finnish = { lang: 'fi', engine: 'supertonic' } as const;
+const finnish = { lang: 'fi', engine: 'voxcpm', reference: 'finnish-voice.wav' } as const;
 const ownFinnish = { lang: 'fi', engine: 'voxcpm' } as const;
 const ownEnglish = { lang: 'en', engine: 'voxcpm' } as const;
 

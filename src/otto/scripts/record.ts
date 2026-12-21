@@ -112,7 +112,7 @@ try {
   }
 
   if (mode === 'dry') {
-    const demo = new Demo({ mode, session, pace, lang, tts, capture: null, timeline, story: def.story, footer, log });
+    const demo = new Demo({ mode, session, pace, lang, tts, capture: null, timeline, story: def.story, footer, log, storyboardDir: dirname(sbPath) });
     const t = Date.now();
     log('scenes (dry)');
     await def.scenes(demo);
@@ -137,7 +137,7 @@ try {
     }
     capture = new Capture(session, { fps, width: Math.round(viewport.width * viewport.dpr), height: Math.round(viewport.height * viewport.dpr) });
     await capture.start(join(workDir, 'capture.mp4'));
-    const demo = new Demo({ mode, session, pace, lang, tts, capture, timeline, story: def.story, footer, log });
+    const demo = new Demo({ mode, session, pace, lang, tts, capture, timeline, story: def.story, footer, log, storyboardDir: dirname(sbPath) });
     log('scenes (recording)');
     await demo.begin();
     await def.scenes(demo);

@@ -221,30 +221,31 @@ export class Tts {
     return letters / (durationMs / 1000) < PACE_FLOOR[lang] * this.speedFor(lang, engine);
   }
 
-  voiceFor(lang: Lang, engine?: LocalEngine) {
+  voiceFor(lang: Lang, engine?: LocalEngine, ref?: string) {
     const d = DEFAULT_VOICE[lang];
     const set = process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE;
     // A wav file is VoxCPM's reference voice, so a line Supertonic speaks in that language gets its preset voice.
     const named = set && !/\.wav$/i.test(set) ? set : undefined;
     return {
-      voice: this.voxcpm(lang, engine) ? this.reference(lang) ?? VOXCPM_OWN_VOICE : named ?? (this.provider === 'local' ? LOCAL_VOICE[lang] : d.voice),
+      voice: this.voxcpm(lang, engine) ? this.reference(lang, ref) ?? VOXCPM_OWN_VOICE : named ?? (this.provider === 'local' ? LOCAL_VOICE[lang] : d.voice),
       instructions: process.env[`TTS_INSTRUCTIONS_${lang.toUpperCase()}`] ?? d.instructions,
     };
   }
 
-  /** VoxCPM's reference voice: the voice setting when it names a wav file. Any other value is another engine's voice name. */
-  private reference(lang: Lang) {
+  /** VoxCPM's reference voice: a line's own clip, else the voice setting when it names a wav file. Any other value is another engine's voice name. */
+  private reference(lang: Lang, own?: string) {
+    if (own) return resolve(own);
     const set = process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE;
     return set && /\.wav$/i.test(set) ? resolve(set) : null;
   }
 
   /** The reference voice by its contents, so another clip under the same name is another voice. */
-  private referenceId(lang: Lang) {
-    const ref = this.reference(lang);
+  private referenceId(lang: Lang, own?: string) {
+    const ref = this.reference(lang, own);
     if (!ref) return '';
     let id = this.referenceIds.get(ref);
     if (!id) {
-      if (!existsSync(ref)) throw new Error(`VoxCPM's reference voice ${ref} does not exist. A value in .env.local is taken as written, so ~ is not the home directory there.`);
+      if (!existsSync(ref)) throw new Error(`VoxCPM's reference voice ${ref} does not exist.${own ? '' : ' A value in .env.local is taken as written, so ~ is not the home directory there.'}`);
       id = createHash('sha256').update(readFileSync(ref)).digest('hex').slice(0, 16);
       this.referenceIds.set(ref, id);
     }
@@ -268,18 +269,19 @@ export class Tts {
     return Math.round(600 + words * (lang === 'fi' ? 430 : 360));
   }
 
-  key(text: string, lang: Lang, engine?: LocalEngine) {
+  key(text: string, lang: Lang, engine?: LocalEngine, ref?: string) {
     if (this.voxcpm(lang, engine)) {
-      return createHash('sha256').update([this.provider, 'voxcpm', voxcpmHelperId(), this.referenceId(lang), text].join('\u0000')).digest('hex').slice(0, 24);
+      return createHash('sha256').update([this.provider, 'voxcpm', voxcpmHelperId(), this.referenceId(lang, ref), text].join('\u0000')).digest('hex').slice(0, 24);
     }
     const v = this.voiceFor(lang, engine);
     return createHash('sha256').update([this.provider, this.api, this.model, v.voice, v.instructions, String(this.speedFor(lang, engine)), text].join('\u0000')).digest('hex').slice(0, 24);
   }
 
-  cached(text: string, lang: Lang, engine?: LocalEngine): Clip | null {
+  cached(text: string, lang: Lang, engine?: LocalEngine, ref?: string): Clip | null {
     if (this.provider === 'none') return { wav: null, durationMs: Tts.estimateMs(text, lang), cached: true };
     if (engine && this.provider !== 'local') throw new Error(`A line asks for the local voice ${engine}, but the narration uses OpenAI's voices: set TTS_PROVIDER=local`);
-    const base = join(this.dir, this.key(text, lang, engine));
+    if (ref && !this.voxcpm(lang, engine)) throw new Error(`A line brings the reference voice ${ref}, which only VoxCPM copies: give the line engine: 'voxcpm'`);
+    const base = join(this.dir, this.key(text, lang, engine, ref));
     if (existsSync(`${base}.wav`) && existsSync(`${base}.json`)) {
       const m = this.capStoredPauses(base);
       if (this.asrModel && m.heardChecked !== this.asrModel) return null; // not checked yet: synthesize() checks it
@@ -479,10 +481,10 @@ export class Tts {
   }
 
   /** VoxCPM's helper writes the line to `out` as a WAV file. It starts with the first line and stays until close(). */
-  private async voxcpmOnce(text: string, lang: Lang, out: string, take: number) {
-    this.referenceId(lang);
+  private async voxcpmOnce(text: string, lang: Lang, out: string, take: number, ref?: string) {
+    this.referenceId(lang, ref);
     this.voxcpmHelper ??= new VoxcpmHelper();
-    await this.voxcpmHelper.speak({ text, lang, out, ref: this.reference(lang) ?? undefined, seed: VOXCPM_SEED + take - 1 });
+    await this.voxcpmHelper.speak({ text, lang, out, ref: this.reference(lang, ref) ?? undefined, seed: VOXCPM_SEED + take - 1 });
     if (!existsSync(out)) throw new Error('VoxCPM voice: the helper wrote no file');
   }
 
@@ -502,11 +504,11 @@ export class Tts {
     return m;
   }
 
-  async synthesize(text: string, lang: Lang, engine?: LocalEngine): Promise<Clip> {
-    const hit = this.cached(text, lang, engine);
+  async synthesize(text: string, lang: Lang, engine?: LocalEngine, ref?: string): Promise<Clip> {
+    const hit = this.cached(text, lang, engine, ref);
     if (hit) return hit;
-    const base = join(this.dir, this.key(text, lang, engine));
-    const { voice } = this.voiceFor(lang, engine);
+    const base = join(this.dir, this.key(text, lang, engine, ref));
+    const { voice } = this.voiceFor(lang, engine, ref);
     const save = (c: Clip, extra: Record<string, unknown> = {}) => {
       writeFileSync(`${base}.json`, JSON.stringify({
         durationMs: c.durationMs, text, transcript: c.transcript, match: c.match != null ? Number(c.match.toFixed(3)) : undefined,
@@ -547,7 +549,7 @@ export class Tts {
         let r: { transcript: string };
         if (this.provider === 'local') {
           src = `${tryBase}.src.wav`;
-          await (this.voxcpm(lang, engine) ? this.voxcpmOnce(text, lang, src, takes + 1) : this.localOnce(text, lang, src, engine));
+          await (this.voxcpm(lang, engine) ? this.voxcpmOnce(text, lang, src, takes + 1, ref) : this.localOnce(text, lang, src, engine));
           r = { transcript: text };
         } else {
           const got = this.api === 'realtime' ? await this.realtimeOnce(text, lang, attempt > 1) : await this.speechOnce(text, lang);
@@ -580,18 +582,18 @@ export class Tts {
   }
 
   /** Synthesize many lines with limited parallelism (prefetch before recording). */
-  async prefetch(lines: Array<{ text: string; lang: Lang; engine?: LocalEngine }>, parallel = this.provider === 'local' ? 2 : 4) {
+  async prefetch(lines: Array<{ text: string; lang: Lang; engine?: LocalEngine; reference?: string }>, parallel = this.provider === 'local' ? 2 : 4) {
     const seen = new Set<string>();
     const todo = lines.filter((l) => {
-      if (this.cached(l.text, l.lang, l.engine)) return false;
-      const k = this.key(l.text, l.lang, l.engine);
+      if (this.cached(l.text, l.lang, l.engine, l.reference)) return false;
+      const k = this.key(l.text, l.lang, l.engine, l.reference);
       return !seen.has(k) && seen.add(k);
     });
     let i = 0;
     const worker = async () => {
       while (i < todo.length) {
         const l = todo[i++];
-        await this.synthesize(l.text, l.lang, l.engine);
+        await this.synthesize(l.text, l.lang, l.engine, l.reference);
       }
     };
     await Promise.all(Array.from({ length: Math.min(parallel, todo.length) }, worker));

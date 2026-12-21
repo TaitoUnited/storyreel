@@ -197,6 +197,32 @@ test('a line can ask for the other engine: Supertonic then speaks its preset voi
   });
 });
 
+test('a line can bring its own reference clip: VoxCPM copies it in place of the language\'s', async () => {
+  const vox = standIn();
+  const st = supertonicStandIn();
+  const language = reference('language.wav', 220);
+  const line = reference('line.wav', 330);
+  const cache = tempDir('cache');
+  const text = 'Kaksi riviä on valmiina.';
+  const lineKey = await withVoice({ TTS_LOCAL_ENGINE_FI: 'voxcpm', OTTO_VOXCPM_PYTHON: vox.bin, OTTO_LOCAL_TTS: st.bin, TTS_VOICE_FI: language }, async () => {
+    const tts = new Tts(cache);
+    assert.equal(tts.voiceFor('fi', undefined, line).voice, line);
+    assert.notEqual(tts.key(text, 'fi', undefined, line), tts.key(text, 'fi'));
+    assert.equal(await tts.prefetch([{ text, lang: 'fi' }, { text, lang: 'fi', reference: line }]), 2);
+    assert.deepEqual(vox.requests().map((r) => r.req!.ref).sort(), [language, line].sort());
+    assert.throws(() => tts.cached(text, 'fi', 'supertonic', line), /only VoxCPM copies/);
+    assert.throws(() => tts.key(text, 'fi', undefined, join(tempDir('reference'), 'missing.wav')), /missing\.wav does not exist\.$/);
+    await tts.close();
+    return tts.key(text, 'fi', undefined, line);
+  });
+  // The clip a line brings is the same voice as that clip set for the whole language, so the take is found either way.
+  await withVoice({ TTS_LOCAL_ENGINE_FI: 'voxcpm', OTTO_VOXCPM_PYTHON: vox.bin, TTS_VOICE_FI: line }, () => {
+    const tts = new Tts(cache);
+    assert.equal(tts.key(text, 'fi'), lineKey);
+    assert.ok(tts.cached(text, 'fi'));
+  });
+});
+
 test('VoxCPM has no speed setting and may change voice without a reference, and the review is told both', async () => {
   const st = supertonicStandIn();
   await withVoice({ TTS_PROVIDER: 'local', OTTO_LOCAL_TTS: st.bin, TTS_LOCAL_ENGINE_FI: 'voxcpm', TTS_SPEED_FI: '0.8' }, () => {

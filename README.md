@@ -4,7 +4,8 @@
 
 Your coding agent built a story. With storyreel it shows you what changed: a narrated video of the
 real app, one chapter per change, ready to attach to the ticket. This one is of the example app, in
-four voices: the local English and Finnish ones, then a cloned voice in both languages:
+four voices that run on your machine: English, Finnish, then a voice cloned from a recording in
+both languages:
 
 https://github.com/user-attachments/assets/95b58bc8-2abb-4b23-980b-69870e2cfc4f
 

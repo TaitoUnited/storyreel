@@ -4,6 +4,7 @@
 //
 // mode 'dry':    no capture, no pacing, no TTS. Validates selectors and the flow, collects narration lines.
 // mode 'record': visible cursor, human timing, overlay, narration timing, timeline + cuts for the renderer.
+import { resolve } from 'node:path';
 import type { PageSession, Rect } from './session.ts';
 import type { Capture } from './capture.ts';
 import type { Cut, Timeline, TimelineEvent } from './timeline.ts';
@@ -55,10 +56,12 @@ export type DemoContext = {
   story: Story;
   footer: string;
   log: (line: string) => void;
+  storyboardDir?: string;
 };
 
 type DialogPlan = { accept: boolean; value?: string };
-type Voice = { lang?: Lang; engine?: LocalEngine };
+/** `reference` is a wav file, relative to the storyboard, of the voice VoxCPM copies for this line in place of TTS_VOICE_<L>. */
+type Voice = { lang?: Lang; engine?: LocalEngine; reference?: string };
 
 export class Demo implements UI {
   private c: DemoContext;
@@ -82,7 +85,7 @@ export class Demo implements UI {
   private stepNo = 0;
   private currentChapter: string | null = null;
   /** Narration lines seen (dry runs write these for TTS prefetch). */
-  readonly lines: Array<{ text: string; lang: Lang; engine?: LocalEngine; caption?: string }> = [];
+  readonly lines: Array<{ text: string; lang: Lang; engine?: LocalEngine; reference?: string; caption?: string }> = [];
   /** Problems found while running; reported by review. */
   readonly warnings: string[] = [];
 
@@ -581,29 +584,31 @@ export class Demo implements UI {
   /**
    * Narrate a line (TTS + caption). Returns immediately so actions continue while it plays;
    * the next say() waits until this one has finished. Use `await demo.say(..., { wait: true })` to block.
-   * `voice` speaks this one line in another language, or with the local voice in another engine than its language's.
+   * `voice` speaks this one line in another language, or with the local voice in another engine than its language's,
+   * or in a voice VoxCPM copies from another clip.
    */
   async say(text: Localized, opts: { wait?: boolean; voice?: Voice } = {}) {
     const lang = opts.voice?.lang ?? this.c.lang;
     const engine = opts.voice?.engine;
+    const reference = opts.voice?.reference && resolve(this.c.storyboardDir ?? '.', opts.voice.reference);
     const raw = pickRaw(text, lang);
     const caption = written(raw);
     const voice = spokenForm(raw);
-    this.lines.push({ text: voice, lang, ...(engine ? { engine } : {}), caption });
+    this.lines.push({ text: voice, lang, ...(engine ? { engine } : {}), ...(reference ? { reference } : {}), caption });
     if (this.dry) return;
-    const started = this.sayChain.then(() => this.speak(caption, voice, lang, engine));
+    const started = this.sayChain.then(() => this.speak(caption, voice, lang, engine, reference));
     this.sayChain = started.catch((e) => { this.speechError = e as Error; });
     await this.sayChain;
     if (opts.wait) await this.waitSpeech();
   }
 
-  private async speak(line: string, voice: string, lang = this.c.lang, engine?: LocalEngine) {
+  private async speak(line: string, voice: string, lang = this.c.lang, engine?: LocalEngine, reference?: string) {
     await this.speechIdle(this.c.pace.speechGap);
-    let clip = this.c.tts.cached(voice, lang, engine);
+    let clip = this.c.tts.cached(voice, lang, engine, reference);
     if (!clip) {
       const cutStart = this.now();
       this.c.log(`        (synthesizing narration)`);
-      clip = await this.c.tts.synthesize(voice, lang, engine);
+      clip = await this.c.tts.synthesize(voice, lang, engine, reference);
       this.addCut(cutStart, this.now(), 'tts');
     }
     const t = this.now();
