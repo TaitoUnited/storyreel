@@ -6,7 +6,7 @@ Your coding agent built a story. With storyreel it shows you what changed: a nar
 real app, one chapter per change, ready to attach to the ticket. This one is of the example app, in
 four voices: the local English and Finnish ones, then a cloned voice in both languages:
 
-https://github.com/user-attachments/assets/62a5032c-81c4-4e7d-b97d-2091025e8a19
+https://github.com/user-attachments/assets/95b58bc8-2abb-4b23-980b-69870e2cfc4f
 
 The agent writes a short storyboard, tries it in a quick dry run and records in one go. storyreel
 then checks its own video: a mark on every part the change touched, and every line the voice said
