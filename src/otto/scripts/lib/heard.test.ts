@@ -43,7 +43,7 @@ test('English UI names in Finnish narration must be heard as written', () => {
 test('words that only start like Finnish numerals are not numbers; runs stop at punctuation', () => {
   for (const w of ['yhteenveto', 'yhteensä', 'yhteys', 'satama']) assert.equal(fiNumber(w), null, w);
   for (const [w, v] of [['tuhannella', 1000], ['tuhansia', 1000], ['kymmenellä', 10], ['satoja', 100], ['miljoonaa', 1e6], ['kuutta', 6]] as const) assert.equal(fiNumber(w), v, w);
-  const r = checkHeard('Hyväksymiskriteeri kolme. Yhteenveto näyttää tullaustiedot.', 'Hyväksymiskriteeri 3. Yhteenveto näyttää tullaustiedot.', 'fi');
+  const r = checkHeard('Luku kolme. Yhteenveto näyttää tullaustiedot.', 'Luku 3. Yhteenveto näyttää tullaustiedot.', 'fi');
   assert.ok(r.ok, r.problems.join('; '));
 });
 

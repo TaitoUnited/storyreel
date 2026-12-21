@@ -62,8 +62,9 @@ const localCommand = () => process.env.OTTO_LOCAL_TTS ?? 'supertonic';
 export const localVoiceInstalled = () => spawnSync(localCommand(), ['version'], { stdio: 'ignore' }).status === 0;
 const LOCAL_INSTALL = 'pipx install supertonic (or uv tool install supertonic), then run otto again: the model downloads on first use';
 
+export type LocalEngine = 'supertonic' | 'voxcpm';
 /** The local model that speaks a language: TTS_LOCAL_ENGINE_EN / TTS_LOCAL_ENGINE_FI, else TTS_LOCAL_ENGINE, else Supertonic. */
-function localEngine(lang: Lang): 'supertonic' | 'voxcpm' {
+function localEngine(lang: Lang): LocalEngine {
   const own = `TTS_LOCAL_ENGINE_${lang.toUpperCase()}`;
   const set = process.env[own] ?? process.env.TTS_LOCAL_ENGINE ?? 'supertonic';
   if (set !== 'supertonic' && set !== 'voxcpm') throw new Error(`${process.env[own] != null ? own : 'TTS_LOCAL_ENGINE'} must be supertonic or voxcpm, not "${set}"`);
@@ -143,7 +144,7 @@ export const PAUSE_CAP_MS = 400;
 /**
  * A take this slow (letters per second at speed 1.0, scaled by the speed in use) is tried again, like one with wrong
  * words. About three quarters of these voices' normal rate: English runs near 11, Finnish near 13. Lines of fewer than
- * six words are not judged, because a short heading such as "Acceptance criterion 2." is always read slowly.
+ * six words are not judged, because a short heading such as "Tasks have a priority." is always read slowly.
  */
 const PACE_FLOOR: Record<Lang, number> = { en: 8.5, fi: 9.5 };
 
@@ -199,49 +200,52 @@ export class Tts {
 
   static MAX_TAKES = 3;
   /** A take is kept without trying again when the transcriber heard it right (numbers exact, at least heardBar of the words) and it isn't too slow. */
-  goodTake(c: Clip, text: string, lang: Lang) { return !!c.heardOk && (c.heardMatch ?? 0) >= this.heardBar && !this.slow(text, c.durationMs, lang); }
+  goodTake(c: Clip, text: string, lang: Lang, engine?: LocalEngine) { return !!c.heardOk && (c.heardMatch ?? 0) >= this.heardBar && !this.slow(text, c.durationMs, lang, engine); }
 
-  /** Does VoxCPM speak this language? */
-  private voxcpm(lang: Lang) { return this.provider === 'local' && localEngine(lang) === 'voxcpm'; }
+  /** Does VoxCPM speak this language? A line's own engine wins over the language's setting. */
+  private voxcpm(lang: Lang, engine?: LocalEngine) { return this.provider === 'local' && (engine ?? localEngine(lang)) === 'voxcpm'; }
 
   /** The model that speaks this language. */
-  modelFor(lang: Lang) { return this.voxcpm(lang) ? VOXCPM_MODEL : this.model; }
+  modelFor(lang: Lang, engine?: LocalEngine) { return this.voxcpm(lang, engine) ? VOXCPM_MODEL : this.model; }
 
   /** Speaking rate: TTS_SPEED_EN / TTS_SPEED_FI, else TTS_SPEED, else the language default. VoxCPM has no speed setting, so its rate is always 1. */
-  speedFor(lang: Lang) {
-    if (this.voxcpm(lang)) return 1;
+  speedFor(lang: Lang, engine?: LocalEngine) {
+    if (this.voxcpm(lang, engine)) return 1;
     return Number(process.env[`TTS_SPEED_${lang.toUpperCase()}`] ?? process.env.TTS_SPEED ?? (this.provider === 'local' ? LOCAL_SPEED : DEFAULT_SPEED)[lang]);
   }
 
   /** Is this take clearly slower than the voice's normal pace? */
-  slow(text: string, durationMs: number, lang: Lang) {
+  slow(text: string, durationMs: number, lang: Lang, engine?: LocalEngine) {
     if (text.trim().split(/\s+/).length < 6 || !durationMs) return false;
     const letters = (text.match(/\p{L}|\d/gu) ?? []).length;
-    return letters / (durationMs / 1000) < PACE_FLOOR[lang] * this.speedFor(lang);
+    return letters / (durationMs / 1000) < PACE_FLOOR[lang] * this.speedFor(lang, engine);
   }
 
-  voiceFor(lang: Lang) {
+  voiceFor(lang: Lang, engine?: LocalEngine, ref?: string) {
     const d = DEFAULT_VOICE[lang];
     const set = process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE;
+    // A wav file is VoxCPM's reference voice, so a line Supertonic speaks in that language gets its preset voice.
+    const named = set && !/\.wav$/i.test(set) ? set : undefined;
     return {
-      voice: this.voxcpm(lang) ? this.reference(lang) ?? VOXCPM_OWN_VOICE : set ?? (this.provider === 'local' ? LOCAL_VOICE[lang] : d.voice),
+      voice: this.voxcpm(lang, engine) ? this.reference(lang, ref) ?? VOXCPM_OWN_VOICE : named ?? (this.provider === 'local' ? LOCAL_VOICE[lang] : d.voice),
       instructions: process.env[`TTS_INSTRUCTIONS_${lang.toUpperCase()}`] ?? d.instructions,
     };
   }
 
-  /** VoxCPM's reference voice: the voice setting when it names a wav file. Any other value is another engine's voice name. */
-  private reference(lang: Lang) {
+  /** VoxCPM's reference voice: a line's own clip, else the voice setting when it names a wav file. Any other value is another engine's voice name. */
+  private reference(lang: Lang, own?: string) {
+    if (own) return resolve(own);
     const set = process.env[`TTS_VOICE_${lang.toUpperCase()}`] ?? process.env.TTS_VOICE;
     return set && /\.wav$/i.test(set) ? resolve(set) : null;
   }
 
   /** The reference voice by its contents, so another clip under the same name is another voice. */
-  private referenceId(lang: Lang) {
-    const ref = this.reference(lang);
+  private referenceId(lang: Lang, own?: string) {
+    const ref = this.reference(lang, own);
     if (!ref) return '';
     let id = this.referenceIds.get(ref);
     if (!id) {
-      if (!existsSync(ref)) throw new Error(`VoxCPM's reference voice ${ref} does not exist. A value in .env.local is taken as written, so ~ is not the home directory there.`);
+      if (!existsSync(ref)) throw new Error(`VoxCPM's reference voice ${ref} does not exist.${own ? '' : ' A value in .env.local is taken as written, so ~ is not the home directory there.'}`);
       id = createHash('sha256').update(readFileSync(ref)).digest('hex').slice(0, 16);
       this.referenceIds.set(ref, id);
     }
@@ -265,17 +269,19 @@ export class Tts {
     return Math.round(600 + words * (lang === 'fi' ? 430 : 360));
   }
 
-  key(text: string, lang: Lang) {
-    if (this.voxcpm(lang)) {
-      return createHash('sha256').update([this.provider, 'voxcpm', voxcpmHelperId(), this.referenceId(lang), text].join('\u0000')).digest('hex').slice(0, 24);
+  key(text: string, lang: Lang, engine?: LocalEngine, ref?: string) {
+    if (this.voxcpm(lang, engine)) {
+      return createHash('sha256').update([this.provider, 'voxcpm', voxcpmHelperId(), this.referenceId(lang, ref), text].join('\u0000')).digest('hex').slice(0, 24);
     }
-    const v = this.voiceFor(lang);
-    return createHash('sha256').update([this.provider, this.api, this.model, v.voice, v.instructions, String(this.speedFor(lang)), text].join('\u0000')).digest('hex').slice(0, 24);
+    const v = this.voiceFor(lang, engine);
+    return createHash('sha256').update([this.provider, this.api, this.model, v.voice, v.instructions, String(this.speedFor(lang, engine)), text].join('\u0000')).digest('hex').slice(0, 24);
   }
 
-  cached(text: string, lang: Lang): Clip | null {
+  cached(text: string, lang: Lang, engine?: LocalEngine, ref?: string): Clip | null {
     if (this.provider === 'none') return { wav: null, durationMs: Tts.estimateMs(text, lang), cached: true };
-    const base = join(this.dir, this.key(text, lang));
+    if (engine && this.provider !== 'local') throw new Error(`A line asks for the local voice ${engine}, but the narration uses OpenAI's voices: set TTS_PROVIDER=local`);
+    if (ref && !this.voxcpm(lang, engine)) throw new Error(`A line brings the reference voice ${ref}, which only VoxCPM copies: give the line engine: 'voxcpm'`);
+    const base = join(this.dir, this.key(text, lang, engine, ref));
     if (existsSync(`${base}.wav`) && existsSync(`${base}.json`)) {
       const m = this.capStoredPauses(base);
       if (this.asrModel && m.heardChecked !== this.asrModel) return null; // not checked yet: synthesize() checks it
@@ -283,7 +289,7 @@ export class Tts {
       const h = this.asrModel && m.heard != null ? checkHeard(text, m.heard, lang) : null;
       const c: Clip = { wav: `${base}.wav`, durationMs: m.durationMs, cached: true, transcript: m.transcript, match: m.match, heard: m.heard,
         heardMatch: h?.score ?? m.heardMatch, heardOk: h?.ok ?? m.heardOk, heardProblems: h?.problems ?? m.heardProblems, heardBar: this.asrModel ? this.heardBar : undefined };
-      if (this.asrModel && !this.goodTake(c, text, lang) && (m.takes ?? 1) < Tts.MAX_TAKES) return null; // synthesize() tries again
+      if (this.asrModel && !this.goodTake(c, text, lang, engine) && (m.takes ?? 1) < Tts.MAX_TAKES) return null; // synthesize() tries again
       return c;
     }
     return null;
@@ -460,8 +466,8 @@ export class Tts {
   }
 
   /** The local voice writes the line to `out` as a WAV file. Text goes after `--`, so a line starting with "-" isn't an option. */
-  private localOnce(text: string, lang: Lang, out: string): Promise<void> {
-    const args = ['tts', '-o', out, '--model', this.model, '--lang', lang, '--voice', this.voiceFor(lang).voice, '--speed', String(this.speedFor(lang))];
+  private localOnce(text: string, lang: Lang, out: string, engine?: LocalEngine): Promise<void> {
+    const args = ['tts', '-o', out, '--model', this.model, '--lang', lang, '--voice', this.voiceFor(lang, engine).voice, '--speed', String(this.speedFor(lang, engine))];
     if (process.env.TTS_LOCAL_STEPS) args.push('--steps', process.env.TTS_LOCAL_STEPS);
     args.push('--', text);
     return new Promise((resolve, reject) => {
@@ -475,10 +481,10 @@ export class Tts {
   }
 
   /** VoxCPM's helper writes the line to `out` as a WAV file. It starts with the first line and stays until close(). */
-  private async voxcpmOnce(text: string, lang: Lang, out: string, take: number) {
-    this.referenceId(lang);
+  private async voxcpmOnce(text: string, lang: Lang, out: string, take: number, ref?: string) {
+    this.referenceId(lang, ref);
     this.voxcpmHelper ??= new VoxcpmHelper();
-    await this.voxcpmHelper.speak({ text, lang, out, ref: this.reference(lang) ?? undefined, seed: VOXCPM_SEED + take - 1 });
+    await this.voxcpmHelper.speak({ text, lang, out, ref: this.reference(lang, ref) ?? undefined, seed: VOXCPM_SEED + take - 1 });
     if (!existsSync(out)) throw new Error('VoxCPM voice: the helper wrote no file');
   }
 
@@ -498,17 +504,17 @@ export class Tts {
     return m;
   }
 
-  async synthesize(text: string, lang: Lang): Promise<Clip> {
-    const hit = this.cached(text, lang);
+  async synthesize(text: string, lang: Lang, engine?: LocalEngine, ref?: string): Promise<Clip> {
+    const hit = this.cached(text, lang, engine, ref);
     if (hit) return hit;
-    const base = join(this.dir, this.key(text, lang));
-    const { voice } = this.voiceFor(lang);
+    const base = join(this.dir, this.key(text, lang, engine, ref));
+    const { voice } = this.voiceFor(lang, engine, ref);
     const save = (c: Clip, extra: Record<string, unknown> = {}) => {
       writeFileSync(`${base}.json`, JSON.stringify({
         durationMs: c.durationMs, text, transcript: c.transcript, match: c.match != null ? Number(c.match.toFixed(3)) : undefined,
         heard: c.heard, heardMatch: c.heardMatch != null ? Number(c.heardMatch.toFixed(3)) : undefined, heardOk: c.heardOk, heardProblems: c.heardProblems,
-        heardChecked: this.asrModel ?? undefined, lang, provider: this.provider, api: this.api, model: this.modelFor(lang), voice,
-        speed: this.voxcpm(lang) ? undefined : this.speedFor(lang), pausesCappedMs: PAUSE_CAP_MS, slow: this.slow(text, c.durationMs, lang) || undefined, ...extra,
+        heardChecked: this.asrModel ?? undefined, lang, provider: this.provider, api: this.api, model: this.modelFor(lang, engine), voice,
+        speed: this.voxcpm(lang, engine) ? undefined : this.speedFor(lang, engine), pausesCappedMs: PAUSE_CAP_MS, slow: this.slow(text, c.durationMs, lang, engine) || undefined, ...extra,
       }, null, 2));
       return c;
     };
@@ -520,7 +526,7 @@ export class Tts {
     };
 
     // Right words first, then not too slow, then how close the words are.
-    const rank = (c: Clip) => (c.heardOk ? 2 : 0) + (c.heardMatch ?? c.match ?? 0) - (this.slow(text, c.durationMs, lang) ? 1 : 0);
+    const rank = (c: Clip) => (c.heardOk ? 2 : 0) + (c.heardMatch ?? c.match ?? 0) - (this.slow(text, c.durationMs, lang, engine) ? 1 : 0);
     let best: Clip | null = null;
     let takes = 0;
     // An existing clip (made before the check, or a take that wasn't good enough): it competes with the new takes.
@@ -532,7 +538,7 @@ export class Tts {
         : await listen(`${base}.wav`);
       copyFileSync(`${base}.wav`, `${base}.try0.wav`);
       best = { wav: `${base}.try0.wav`, durationMs: m.durationMs, cached: true, transcript: m.transcript, match: m.match, ...h };
-      if (this.goodTake(best, text, lang)) { renameSync(best.wav!, `${base}.wav`); return save({ ...best, wav: `${base}.wav` }, { takes }); }
+      if (this.goodTake(best, text, lang, engine)) { renameSync(best.wav!, `${base}.wav`); return save({ ...best, wav: `${base}.wav` }, { takes }); }
     }
 
     let lastErr: Error | null = null;
@@ -543,7 +549,7 @@ export class Tts {
         let r: { transcript: string };
         if (this.provider === 'local') {
           src = `${tryBase}.src.wav`;
-          await (this.voxcpm(lang) ? this.voxcpmOnce(text, lang, src, takes + 1) : this.localOnce(text, lang, src));
+          await (this.voxcpm(lang, engine) ? this.voxcpmOnce(text, lang, src, takes + 1, ref) : this.localOnce(text, lang, src, engine));
           r = { transcript: text };
         } else {
           const got = this.api === 'realtime' ? await this.realtimeOnce(text, lang, attempt > 1) : await this.speechOnce(text, lang);
@@ -558,7 +564,7 @@ export class Tts {
         const clip: Clip = { wav: `${tryBase}.wav`, durationMs, cached: false, transcript: r.transcript, match, ...(await listen(`${tryBase}.wav`)) };
         takes++;
         if (!best || rank(clip) > rank(best)) best = clip;
-        if (this.asrModel ? this.goodTake(clip, text, lang) : match >= 0.92 && !this.slow(text, durationMs, lang)) break;
+        if (this.asrModel ? this.goodTake(clip, text, lang, engine) : match >= 0.92 && !this.slow(text, durationMs, lang, engine)) break;
       } catch (e) {
         lastErr = e as Error;
         await new Promise((res) => setTimeout(res, 700 * attempt));
@@ -568,7 +574,7 @@ export class Tts {
     if (best.heardOk === false || (!this.asrModel && (best.match ?? 0) < 0.92)) {
       this.mismatches.push({ text, transcript: best.heard ?? best.transcript ?? '', match: best.heardMatch ?? best.match ?? 0 });
     }
-    if (this.slow(text, best.durationMs, lang)) this.slowLines.push(text);
+    if (this.slow(text, best.durationMs, lang, engine)) this.slowLines.push(text);
     // Keep the chosen attempt as the clip; drop the others.
     renameSync(best.wav!, `${base}.wav`);
     for (let n = 0; n <= Tts.MAX_TAKES; n++) for (const ext of ['pcm', 'src.wav', 'wav']) rmSync(`${base}.try${n}.${ext}`, { force: true });
@@ -576,14 +582,18 @@ export class Tts {
   }
 
   /** Synthesize many lines with limited parallelism (prefetch before recording). */
-  async prefetch(lines: Array<{ text: string; lang: Lang }>, parallel = this.provider === 'local' ? 2 : 4) {
+  async prefetch(lines: Array<{ text: string; lang: Lang; engine?: LocalEngine; reference?: string }>, parallel = this.provider === 'local' ? 2 : 4) {
     const seen = new Set<string>();
-    const todo = lines.filter((l) => !this.cached(l.text, l.lang) && !seen.has(l.text) && seen.add(l.text));
+    const todo = lines.filter((l) => {
+      if (this.cached(l.text, l.lang, l.engine, l.reference)) return false;
+      const k = this.key(l.text, l.lang, l.engine, l.reference);
+      return !seen.has(k) && seen.add(k);
+    });
     let i = 0;
     const worker = async () => {
       while (i < todo.length) {
         const l = todo[i++];
-        await this.synthesize(l.text, l.lang);
+        await this.synthesize(l.text, l.lang, l.engine, l.reference);
       }
     };
     await Promise.all(Array.from({ length: Math.min(parallel, todo.length) }, worker));

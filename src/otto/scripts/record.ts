@@ -84,7 +84,7 @@ const timeline: Timeline = {
   meta: {
     key: def.story.key, title: pick(def.story.title, lang), lang, pace: paceName, viewport, fps, baseUrl, branch, sha,
     storyboard: sbPath, recordedAt: new Date().toISOString(), tts: { provider: tts.provider, model: tts.modelFor(lang), voice: tts.voiceFor(lang).voice },
-    acceptance: def.story.acceptance.map((a) => ({ id: a.id, text: pick(a.text, lang) })), changedUi: def.story.changedUi ?? [],
+    changedUi: def.story.changedUi ?? [],
   },
   durationMs: 0, events: [], cuts: [], narration: [], chapters: [],
 };
@@ -112,7 +112,7 @@ try {
   }
 
   if (mode === 'dry') {
-    const demo = new Demo({ mode, session, pace, lang, tts, capture: null, timeline, story: def.story, footer, log });
+    const demo = new Demo({ mode, session, pace, lang, tts, capture: null, timeline, story: def.story, footer, log, storyboardDir: dirname(sbPath) });
     const t = Date.now();
     log('scenes (dry)');
     await def.scenes(demo);
@@ -121,12 +121,7 @@ try {
     const speech = demo.lines.reduce((s, l) => s + Tts.estimateMs(l.text, l.lang), 0);
     const anns = timeline.events.filter((e) => e.type === 'annotate');
     const missingUi = (def.story.changedUi ?? []).filter((sel) => !anns.some((e) => ((e.covers as string[]) ?? []).includes(sel) || String(e.selector).includes(sel)));
-    const chapters = new Set(timeline.chapters.map((c) => c.id));
-    const missingAc = def.story.acceptance.filter((a) => !chapters.has(a.id)).map((a) => a.id);
-    const unverified = timeline.chapters.filter((c) => !timeline.events.some((e) => e.type === 'verify' && e.chapter === c.id)).map((c) => c.id);
-    log(`\ndry run OK in ${((Date.now() - t) / 1000).toFixed(1)}s: ${timeline.events.length} events, ${demo.lines.length} narration lines (~${Math.round(speech / 1000)}s of speech), ${chapters.size} chapters`);
-    if (missingAc.length) log(`  ! no chapter for: ${missingAc.join(', ')}`);
-    if (unverified.length) log(`  ! chapters without verify(): ${unverified.join(', ')}`);
+    log(`\ndry run OK in ${((Date.now() - t) / 1000).toFixed(1)}s: ${timeline.events.length} events, ${demo.lines.length} narration lines (~${Math.round(speech / 1000)}s of speech), ${timeline.chapters.length} chapters`);
     if (missingUi.length) log(`  ! changed UI never annotated: ${missingUi.join(', ')}`);
     for (const n of session.dialogNotes()) log(`  ! ${n}`);
     for (const n of session.clickNotes()) log(`  note: ${n}`);
@@ -136,13 +131,13 @@ try {
     // Prefetch narration from the last dry run so recording never waits on the TTS API.
     const narr = join(workDir, 'narration.json');
     if (existsSync(narr) && tts.provider !== 'none') {
-      const { lines } = JSON.parse(readFileSync(narr, 'utf8'));
-      const n = await tts.prefetch(lines.filter((l: { lang: string }) => l.lang === lang));
+      const dry = JSON.parse(readFileSync(narr, 'utf8'));
+      const n = dry.lang === lang ? await tts.prefetch(dry.lines) : 0;
       if (n) log(`synthesized or checked ${n} narration lines (${tts.provider}, listening check: ${tts.asrModel ?? 'off'})`);
     }
     capture = new Capture(session, { fps, width: Math.round(viewport.width * viewport.dpr), height: Math.round(viewport.height * viewport.dpr) });
     await capture.start(join(workDir, 'capture.mp4'));
-    const demo = new Demo({ mode, session, pace, lang, tts, capture, timeline, story: def.story, footer, log });
+    const demo = new Demo({ mode, session, pace, lang, tts, capture, timeline, story: def.story, footer, log, storyboardDir: dirname(sbPath) });
     log('scenes (recording)');
     await demo.begin();
     await def.scenes(demo);

@@ -213,7 +213,7 @@ test('the real Whisper hears VoxCPM2\'s Finnish here, numbers as digits, and a w
     const tts = new Tts(tempDir('cache'));
     assert.ok(tts.checkLocalListening().cached, 'the model is downloaded');
     try {
-      const line = 'Hyväksymiskriteeri yksi. Valinta säilyi, ja sovellus avautui Laitteet-sivulle.';
+      const line = 'Luku yksi. Valinta säilyi, ja sovellus avautui Laitteet-sivulle.';
       const clip = await tts.synthesize(line, 'fi');
       assert.ok(clip.heardOk, `heard "${clip.heard}": ${clip.heardProblems?.join('; ')}`);
       assert.ok(checkHeard(line.replace('yksi', 'kaksi'), clip.heard!, 'fi').problems.some((p) => p.includes('not heard')), 'a wrong number fails');

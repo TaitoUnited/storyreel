@@ -11,7 +11,7 @@ const make = (env: Record<string, string | undefined> = {}) => {
   Object.assign(process.env, { TTS_PROVIDER: 'none' }, env);
   return new Tts(mkdtempSync(join(tmpdir(), 'otto-pace-')));
 };
-const LINE = 'Acceptance criterion 1. A new task can be given the priority Low, Normal or High.';
+const LINE = 'Priority is a new field. A new task can be given the priority Low, Normal or High.';
 
 test('English reads at the normal rate and Finnish a little slower, unless set', () => {
   assert.equal(make().speedFor('en'), 1);
@@ -27,7 +27,7 @@ test('a take that drags is slow; a normal one is not', () => {
 });
 
 test('short headings are never judged, since they are always read slowly', () => {
-  assert.ok(!make().slow('Acceptance criterion 2.', 2200, 'en'));
+  assert.ok(!make().slow('Tasks have a priority.', 2200, 'en'));
 });
 
 test('the limit follows the speed: a calmer setting allows a calmer take', () => {

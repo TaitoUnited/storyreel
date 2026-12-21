@@ -21,23 +21,23 @@ The first command of step 1 turns off Chrome's check for breached passwords in t
 
 The video lands in `src/examples/tasks-app/video.mp4`. For a voice on your own machine, install the local one with `pipx install supertonic`: Finnish and English, nothing sent anywhere. For OpenAI's voices put `OPENAI_API_KEY=...` in `src/otto/.env.local` ([porting.md](../otto/references/porting.md)). Without a voice the video is silent, with estimated timing.
 
-The video in the README is the same story, narrated to say what storyreel does: [src/assets/demo/storyboard.ts](../assets/demo/storyboard.ts).
+The video in the README is the same story, told in four voices: [src/assets/demo/storyboard.ts](../assets/demo/storyboard.ts).
 
 ## A storyboard
 
 ```ts
 export default storyboard({
-  story: { key: 'TASK-7', title: 'Give tasks a priority', acceptance: [{ id: 'AC1', text: 'A new task can be given a priority.' }] /* … */ },
+  story: { key: 'TASK-7', title: 'Give tasks a priority' /* … */ },
   setup: async (ui) => { await login(ui); await ui.goto('/'); },     // fast, off camera
   scenes: async (demo) => {
     await demo.titleCard({ say: 'Tasks now have a priority.' });
-    await demo.chapter('AC1');
+    await demo.chapter('A priority for new tasks');
     demo.say('The form for a new task has a new field, Priority.');
     await demo.annotate('#priority', { title: 'Priority', text: 'Low, Normal or High.' });
     await demo.select('#priority', 'High');
     await demo.click('[data-testid=add-task]');
     await demo.verify('[data-testid=priority]', 'Saved with priority High', { contains: 'High' });
-    await demo.outroCard({ say: 'All criteria are covered.' });
+    await demo.outroCard({ say: 'That is the new priority field.' });
   },
 });
 ```

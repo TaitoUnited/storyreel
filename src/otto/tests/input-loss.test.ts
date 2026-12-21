@@ -43,7 +43,7 @@ const open = () => PageSession.open(cdp(), { baseUrl: server.base, viewport: { w
 function paced(s: PageSession) {
   const timeline: Timeline = { meta: {} as Timeline['meta'], durationMs: 0, events: [], cuts: [], narration: [], chapters: [] };
   process.env.TTS_PROVIDER = 'none';
-  return new Demo({ mode: 'record', session: s, pace: PACES.brisk, lang: 'en', tts: new Tts(tempDir('tts')), capture: null, timeline, story: { key: 'T', title: 'T', acceptance: [] } as never, footer: '', log: () => {} });
+  return new Demo({ mode: 'record', session: s, pace: PACES.brisk, lang: 'en', tts: new Tts(tempDir('tts')), capture: null, timeline, story: { key: 'T', title: 'T' } as never, footer: '', log: () => {} });
 }
 
 before(async () => {

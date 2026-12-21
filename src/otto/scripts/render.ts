@@ -85,12 +85,12 @@ export async function render(dir: string, opts: { log?: (s: string) => void; crf
   for (let i = 0; i < mix.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, mix[i]));
   writeWav(join(work, 'narration.wav'), pcm);
 
-  // Chapters: intro, one per acceptance criterion, summary.
+  // Chapters: intro, the storyboard's own, summary.
   const titleCard = tl.events.find((e) => e.type === 'card' && e.kind === 'title');
   const outro = tl.events.find((e) => e.type === 'card' && e.kind === 'outro');
   const lang = String(tl.meta.lang ?? 'en');
   const chapters: Array<{ title: string; start: number }> = [{ title: lang === 'fi' ? 'Johdanto' : 'Introduction', start: 0 }];
-  for (const c of tl.chapters) chapters.push({ title: `${c.id}: ${c.title}`, start: at(c.t) });
+  for (const c of tl.chapters) chapters.push({ title: `${c.id}. ${c.title}`, start: at(c.t) });
   if (outro) chapters.push({ title: lang === 'fi' ? 'Yhteenveto' : 'Summary', start: at(outro.t) });
   const meta = [';FFMETADATA1', `title=${tl.meta.key} ${String(tl.meta.title).replace(/[=;#\\\n]/g, ' ')}`];
   chapters.forEach((c, i) => {

@@ -99,15 +99,13 @@
   .chip .lbl { flex: none; font-size: 15px; font-weight: 600; letter-spacing: .1em; color: ${INK.penText}; }
   .chip .ttl { min-width: 0; font-size: 19px; font-weight: 400; color: ${INK.ink}; overflow: hidden; }
 
-  /* criterion banner: the number in the margin, the criterion as the line */
+  /* chapter banner: the number in the margin, the title as the line */
   .banner { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(36,39,43,.3); opacity: 0; transition: opacity 280ms cubic-bezier(.2,.8,.2,1); }
   .banner.on { opacity: 1; }
   .banner .box { position: relative; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; width: min(1000px, calc(100vw - 200px)); padding: 34px 46px 38px 0; transform: translateY(10px); transition: transform 420ms cubic-bezier(.2,.8,.2,1); }
   .banner.on .box { transform: none; }
   .banner .side { padding: 0 30px 0 40px; min-width: 172px; }
   .banner .n { font-size: 88px; font-weight: 300; line-height: .9; color: ${INK.penLarge}; letter-spacing: -.02em; }
-  .banner .n small { font-size: 22px; font-weight: 400; color: ${INK.ink3}; letter-spacing: 0; margin-left: 6px; }
-  .banner .k { margin-top: 14px; font-size: 15px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: ${INK.ink3}; line-height: 1.3; white-space: nowrap; }
   .banner .t { font-size: 37px; font-weight: 300; line-height: 1.2; color: ${INK.ink}; text-wrap: balance; border-left: 1px solid ${INK.hair}; padding-left: 34px; }
   .banner .pen-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 
@@ -125,12 +123,11 @@
   .card ul { margin: 0; padding: 0; list-style: none; }
   .card .changes li { position: relative; padding-left: 34px; margin: 0 0 9px; font-size: 26px; line-height: 1.3; color: ${INK.ink}; }
   .card .changes li svg { position: absolute; left: 0; top: 16px; width: 20px; height: 8px; overflow: visible; }
-  .card .acs { margin-top: 30px; border-top: 1px solid ${INK.hair}; }
-  .card .acs li { display: grid; grid-template-columns: 40px 60px minmax(0, 1fr); align-items: start; gap: 14px; padding: 15px 0 15px; border-bottom: 1px solid ${INK.hair}; }
-  .card .acs .box { width: 32px; height: 32px; overflow: visible; margin-top: -1px; }
-  .card .acs .ac { padding-top: 9px; font-size: 15px; font-weight: 600; letter-spacing: .1em; color: ${INK.ink3}; }
-  .card .acs .tx { font-size: 29px; line-height: 1.26; color: ${INK.ink}; }
-  .card .acs li.miss .tx { color: ${INK.ink3}; }
+  .card .chapters { margin-top: 30px; border-top: 1px solid ${INK.hair}; }
+  .card .chapters li { display: grid; grid-template-columns: 40px 28px minmax(0, 1fr); align-items: start; gap: 14px; padding: 15px 0 15px; border-bottom: 1px solid ${INK.hair}; }
+  .card .chapters .box { width: 32px; height: 32px; overflow: visible; margin-top: -1px; }
+  .card .chapters .no { padding-top: 9px; font-size: 15px; font-weight: 600; letter-spacing: .1em; color: ${INK.ink3}; }
+  .card .chapters .tx { font-size: 29px; line-height: 1.26; color: ${INK.ink}; }
   .card .foot { grid-column: 1 / -1; margin: 0 76px; padding: 16px 0 20px; border-top: 1px solid ${INK.hair}; font-size: 16px; line-height: 1.4; color: ${INK.ink3}; }
   .cardpen { z-index: 1; }
 
@@ -500,9 +497,7 @@
     ensure();
     await fontsReady;
     const side = el.banner.querySelector('.side');
-    side.innerHTML = b.n != null
-      ? `<div class="n">${esc(b.n)}<small>${esc(b.of)} ${esc(b.total)}</small></div><div class="k">${esc(b.label)}</div>`
-      : `<div class="k">${esc(b.kicker)}</div>`;
+    side.innerHTML = `<div class="n">${esc(b.n)}</div>`;
     el.banner.querySelector('.t').textContent = b.title;
     const pen = el.banner.querySelector('.pen-ink');
     pen.innerHTML = '';
@@ -977,10 +972,11 @@
         ${c.changes?.length ? `<h2>${esc(c.changesLabel)}</h2><ul class="changes">${c.changes.map((x) => `<li>${DASH}${esc(x)}</li>`).join('')}</ul>` : ''}</div>
         ${foot}</div>`;
     } else {
-      const items = (c.items ?? []).map((x) => `<li class="${x.ok ? 'ok' : 'miss'}"><svg class="box" viewBox="0 0 32 32"><rect x="3" y="7" width="22" height="22" rx="1.5" fill="#fff" stroke="${INK.rule}" stroke-width="1.5"/></svg><span class="ac">${esc(x.id)}</span><span class="tx">${esc(x.text)}</span></li>`).join('');
+      const box = `<svg class="box" viewBox="0 0 32 32"><rect x="3" y="7" width="22" height="22" rx="1.5" fill="#fff" stroke="${INK.rule}" stroke-width="1.5"/></svg>`;
+      const items = (c.items ?? []).map((x) => `<li>${x.ok ? box : '<span></span>'}<span class="no">${esc(x.id)}</span><span class="tx">${esc(x.text)}</span></li>`).join('');
       el.card.innerHTML = `<div class="sheet">
         <div class="margin"><div class="key">${esc(c.key)}</div><div class="type">${esc(c.kicker)}</div></div>
-        <div class="body"><h1>${esc(c.title)}</h1><ul class="acs">${items}</ul></div>
+        <div class="body"><h1>${esc(c.title)}</h1><ul class="chapters">${items}</ul></div>
         ${foot}</div>`;
     }
     if (c.instant) el.card.style.transition = 'none';
@@ -989,24 +985,17 @@
     if (c.instant) { void el.card.offsetWidth; el.card.style.transition = ''; }
     const pen = svg('svg', { class: 'cardpen', viewBox: `0 0 ${vw()} ${vh()}` });
     el.card.appendChild(pen);
-    // The key gets circled; on the outro each proven criterion gets its tick, one by one.
+    // The key gets circled; on the outro each chapter that had a check gets its tick, one by one.
     const k = el.card.querySelector('.key').getBoundingClientRect();
     const shape = loopShape({ x: k.left - 8, y: k.top - 8, width: k.width + 16, height: k.height + 16 }, rng(`card${c.key}${c.kind}`));
     drawOn(penStroke(pen, shape.strokes[0]), 420, 420);
-    el.card.querySelectorAll('.acs li').forEach((li, i) => {
-      const box = li.querySelector('.box');
+    el.card.querySelectorAll('.chapters .box').forEach((box, i) => {
       const b = box.getBoundingClientRect();
       const sx = b.width / 32, x = b.left, y = b.top;
       const P = (px, py) => `${f1(x + px * sx)} ${f1(y + py * sx)}`;
       const r = rng(`tick${i}${c.key}`), v = () => (r() - 0.5) * 2;
-      if (li.classList.contains('ok')) {
-        const d = `M${P(6 + v(), 17 + v())}C${P(8.5, 20)} ${P(11, 23)} ${P(13, 26 + v())}C${P(17, 17)} ${P(22, 8)} ${P(30 + v(), 1 + v())}`;
-        drawOn(penStroke(pen, d), 1000 + i * 520, 320);
-      } else {
-        const stroke = penStroke(pen, `M${P(8, 18 + v())}C${P(12, 16)} ${P(16, 20)} ${P(21, 17 + v())}`, 3);
-        stroke[1].style.stroke = INK.ink3;
-        drawOn(stroke, 1000 + i * 520, 200);
-      }
+      const d = `M${P(6 + v(), 17 + v())}C${P(8.5, 20)} ${P(11, 23)} ${P(13, 26 + v())}C${P(17, 17)} ${P(22, 8)} ${P(30 + v(), 1 + v())}`;
+      drawOn(penStroke(pen, d), 1000 + i * 520, 320);
     });
   }
 

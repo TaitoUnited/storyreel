@@ -26,7 +26,7 @@ test('renders a recording with a cut, a narration clip and chapters', async () =
     events: [],
     cuts: [{ start: 1000, end: 1500, reason: 'load' }],
     narration: [{ t: 1600, text: 'A line.', wav: join(work, 'line.wav'), durationMs: 500, id: 1 }],
-    chapters: [{ t: 200, id: 'AC1', title: 'It renders', verified: true }],
+    chapters: [{ t: 200, id: '1', title: 'It renders', verified: true }],
   };
   writeFileSync(join(work, 'timeline.json'), JSON.stringify(timeline));
 
@@ -35,6 +35,6 @@ test('renders a recording with a cut, a narration clip and chapters', async () =
   assert.equal(r.durationMs, 2500);
   assert.ok(existsSync(join(dir, 'video.mp4')));
   assert.ok(existsSync(join(dir, 'poster.jpg')));
-  assert.match(readFileSync(join(dir, 'chapters.md'), 'utf8'), /AC1: It renders/);
+  assert.match(readFileSync(join(dir, 'chapters.md'), 'utf8'), /1\. It renders/);
   assert.match(readFileSync(join(dir, 'captions.vtt'), 'utf8'), /00:00:01\.100 --> /);
 });

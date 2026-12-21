@@ -4,13 +4,14 @@
 //
 // mode 'dry':    no capture, no pacing, no TTS. Validates selectors and the flow, collects narration lines.
 // mode 'record': visible cursor, human timing, overlay, narration timing, timeline + cuts for the renderer.
+import { resolve } from 'node:path';
 import type { PageSession, Rect } from './session.ts';
 import type { Capture } from './capture.ts';
 import type { Cut, Timeline, TimelineEvent } from './timeline.ts';
 import { checkFilled, deleteSelection, FastDriver, KEYS, optionIndex, pressKey, selectField, setSelect, type UI, type WaitOpts } from './fast-driver.ts';
 import { showsLink } from './links.ts';
 import { readingMs, type Pace } from './pacing.ts';
-import { Tts, type Lang } from './tts.ts';
+import { Tts, type Lang, type LocalEngine } from './tts.ts';
 import { LABELS, pick, pickRaw, spoken as spokenForm, written, type Localized, type Story } from './storyboard.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
@@ -55,9 +56,12 @@ export type DemoContext = {
   story: Story;
   footer: string;
   log: (line: string) => void;
+  storyboardDir?: string;
 };
 
 type DialogPlan = { accept: boolean; value?: string };
+/** `reference` is a wav file, relative to the storyboard, of the voice VoxCPM copies for this line in place of TTS_VOICE_<L>. */
+type Voice = { lang?: Lang; engine?: LocalEngine; reference?: string };
 
 export class Demo implements UI {
   private c: DemoContext;
@@ -81,7 +85,7 @@ export class Demo implements UI {
   private stepNo = 0;
   private currentChapter: string | null = null;
   /** Narration lines seen (dry runs write these for TTS prefetch). */
-  readonly lines: Array<{ text: string; lang: Lang; caption?: string }> = [];
+  readonly lines: Array<{ text: string; lang: Lang; engine?: LocalEngine; reference?: string; caption?: string }> = [];
   /** Problems found while running; reported by review. */
   readonly warnings: string[] = [];
 
@@ -580,26 +584,31 @@ export class Demo implements UI {
   /**
    * Narrate a line (TTS + caption). Returns immediately so actions continue while it plays;
    * the next say() waits until this one has finished. Use `await demo.say(..., { wait: true })` to block.
+   * `voice` speaks this one line in another language, or with the local voice in another engine than its language's,
+   * or in a voice VoxCPM copies from another clip.
    */
-  async say(text: Localized, opts: { wait?: boolean } = {}) {
-    const raw = pickRaw(text, this.c.lang);
+  async say(text: Localized, opts: { wait?: boolean; voice?: Voice } = {}) {
+    const lang = opts.voice?.lang ?? this.c.lang;
+    const engine = opts.voice?.engine;
+    const reference = opts.voice?.reference && resolve(this.c.storyboardDir ?? '.', opts.voice.reference);
+    const raw = pickRaw(text, lang);
     const caption = written(raw);
     const voice = spokenForm(raw);
-    this.lines.push({ text: voice, lang: this.c.lang, caption });
+    this.lines.push({ text: voice, lang, ...(engine ? { engine } : {}), ...(reference ? { reference } : {}), caption });
     if (this.dry) return;
-    const started = this.sayChain.then(() => this.speak(caption, voice));
+    const started = this.sayChain.then(() => this.speak(caption, voice, lang, engine, reference));
     this.sayChain = started.catch((e) => { this.speechError = e as Error; });
     await this.sayChain;
     if (opts.wait) await this.waitSpeech();
   }
 
-  private async speak(line: string, voice: string) {
+  private async speak(line: string, voice: string, lang = this.c.lang, engine?: LocalEngine, reference?: string) {
     await this.speechIdle(this.c.pace.speechGap);
-    let clip = this.c.tts.cached(voice, this.c.lang);
+    let clip = this.c.tts.cached(voice, lang, engine, reference);
     if (!clip) {
       const cutStart = this.now();
       this.c.log(`        (synthesizing narration)`);
-      clip = await this.c.tts.synthesize(voice, this.c.lang);
+      clip = await this.c.tts.synthesize(voice, lang, engine, reference);
       this.addCut(cutStart, this.now(), 'tts');
     }
     const t = this.now();
@@ -645,22 +654,18 @@ export class Demo implements UI {
   }
 
   /**
-   * Start a chapter, normally one per acceptance criterion: banner, then a chip at the top.
-   * The banner is read aloud ("Acceptance criterion 2. ...") unless announce is false.
+   * Start a chapter, normally one per change: a banner with the chapter's number and title, then a chip at the top.
+   * The title is read aloud unless announce is false; announce can also be the line to read in its place.
    */
-  async chapter(id: string, title?: Localized, opts: { announce?: boolean | Localized } = {}) {
-    const ac = this.c.story.acceptance.find((a) => a.id === id);
-    const rawTitle = title != null ? pickRaw(title, this.c.lang) : ac ? pickRaw(ac.text, this.c.lang) : id;
+  async chapter(title: Localized, opts: { announce?: boolean | Localized } = {}) {
+    const rawTitle = pickRaw(title, this.c.lang);
     const text = written(rawTitle);
-    const L = LABELS[this.c.lang];
-    const idx = this.c.story.acceptance.findIndex((a) => a.id === id);
-    const FI_NUM = ['nolla', 'yksi', 'kaksi', 'kolme', 'neljä', 'viisi', 'kuusi', 'seitsemän', 'kahdeksan', 'yhdeksän', 'kymmenen'];
-    const nth = this.c.lang === 'fi' && FI_NUM[idx + 1] ? `{${idx + 1}|${FI_NUM[idx + 1]}}` : String(idx + 1);
-    const spoken = ac?.say != null ? pickRaw(ac.say, this.c.lang) : rawTitle.replace(/["“”„«»]/g, '');
-    const short = written(spoken).split(/\s+/).length <= 14;
+    const spoken = rawTitle.replace(/["“”„«»]/g, '');
     const announce = opts.announce === false ? null
       : opts.announce && opts.announce !== true ? pickRaw(opts.announce, this.c.lang)
-      : idx >= 0 ? (short || ac?.say != null ? `${L.criterion} ${nth}. ${spoken.replace(/[.!]?$/, '.')}` : `${L.criterion} ${nth}.`) : spoken;
+      : /[.!?]$/.test(spoken) ? spoken : `${spoken}.`;
+    const n = this.c.timeline.chapters.length + 1;
+    const id = String(n);
     return this.step(`chapter ${id}`, async () => {
       this.currentChapter = id;
       this.c.timeline.chapters.push({ t: this.now(), id, title: text, verified: false });
@@ -670,7 +675,6 @@ export class Demo implements UI {
       }
       await this.waitSpeech();
       await this.clear();
-      const kicker = idx >= 0 ? `${L.criterion} ${idx + 1} ${L.of} ${this.c.story.acceptance.length}` : id;
       this.chip = { label: id, title: text };
       await this.s.overlay('chip', null);
       // Know the announcement length up front so the banner stays exactly while it is read.
@@ -682,7 +686,7 @@ export class Demo implements UI {
       }
       this.event('chapter', { id, title: text });
       const hold = Math.max(this.c.pace.bannerMs, readingMs(this.c.pace, text) * 0.8, speechMs ? speechMs + 650 : 0);
-      const banner = this.s.overlay('banner', { kicker, title: text, ...(idx >= 0 ? { n: idx + 1, total: this.c.story.acceptance.length, of: L.of, label: L.criterion } : {}) }, hold);
+      const banner = this.s.overlay('banner', { n, title: text }, hold);
       if (announce) {
         await sleep(350);
         await this.say(announce);
@@ -802,13 +806,13 @@ export class Demo implements UI {
     await sleep(120);
   }
 
-  /** Full-screen title card from the story (key, title, summary, what changed). */
-  async titleCard(opts: { say?: Localized } = {}) {
+  /** Full-screen title card from the story (key, title, summary, what changed). `voice` is for its line, as in say(). */
+  async titleCard(opts: { say?: Localized; voice?: Voice } = {}) {
     return this.step('title card', async () => {
       const st = this.c.story;
       const L = LABELS[this.c.lang];
       const sayLine = opts.say ?? `${st.key}: ${pickRaw(st.title, this.c.lang)}.`;
-      if (this.dry) { await this.say(sayLine); return; }
+      if (this.dry) { await this.say(sayLine, { voice: opts.voice }); return; }
       await this.s.overlay('cursorShow', false);
       await this.s.overlay('avoid', null);
       // A player shows a video's first frame as its still, so a video that opens with this card
@@ -823,7 +827,7 @@ export class Demo implements UI {
       if (opening) this.addCut(0, shown.t + 200, 'opening');
       const start = this.now();
       await sleep(600);
-      await this.say(sayLine);
+      await this.say(sayLine, { voice: opts.voice });
       await sleep(Math.max(0, this.c.pace.cardMinMs - (this.now() - start)));
       await this.waitSpeech();
       await sleep(400);
@@ -834,24 +838,24 @@ export class Demo implements UI {
     });
   }
 
-  /** Full-screen summary card: each acceptance criterion with a check when its chapter had a verify(). */
-  async outroCard(opts: { say?: Localized } = {}) {
+  /** Full-screen summary card: the chapters, each with a tick when it had a verify(). `voice` is for its line, as in say(). */
+  async outroCard(opts: { say?: Localized; voice?: Voice } = {}) {
     return this.step('outro card', async () => {
       const st = this.c.story;
       const L = LABELS[this.c.lang];
-      if (this.dry) { if (opts.say) await this.say(opts.say); return; }
+      if (this.dry) { if (opts.say) await this.say(opts.say, { voice: opts.voice }); return; }
       await this.waitSpeech();
       await this.clear();
       await this.s.overlay('chip', null);
       this.chip = null;
       await this.s.overlay('cursorShow', false);
-      const items = st.acceptance.map((a) => ({ id: a.id, text: pick(a.text, this.c.lang), ok: this.c.timeline.chapters.some((c) => c.id === a.id && c.verified) }));
+      const items = this.c.timeline.chapters.map((c) => ({ id: c.id, text: c.title, ok: c.verified }));
       await this.s.overlay('avoid', null);
-      await this.s.overlay('card', { kind: 'outro', key: st.key, kicker: L.outroKicker, title: L.verified, items, foot: this.c.footer });
+      await this.s.overlay('card', { kind: 'outro', key: st.key, kicker: L.outroKicker, title: L.shown, items, foot: this.c.footer });
       this.event('card', { kind: 'outro' });
       const start = this.now();
       await sleep(700);
-      if (opts.say) await this.say(opts.say);
+      if (opts.say) await this.say(opts.say, { voice: opts.voice });
       await sleep(Math.max(0, this.c.pace.cardMinMs - (this.now() - start)));
       await this.waitSpeech();
     });

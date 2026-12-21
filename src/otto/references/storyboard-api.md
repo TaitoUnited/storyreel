@@ -8,7 +8,6 @@ A storyboard default-exports `storyboard({...})` from `scripts/lib/storyboard.ts
 |---|---|
 | `story.key`, `story.title`, `story.type`, `story.summary` | Title card. Texts can be a string or `{ fi: '…', en: '…' }`. |
 | `story.language` | `'fi'` or `'en'`. Narration language unless `--lang` overrides. Detected from the texts if missing. |
-| `story.acceptance` | `[{ id: 'AC1', text: '…', say?: '…' }]`. Chapters reference the ids; the outro card ticks verified ones. `say` is an optional spoken version for the chapter announcement. |
 | `story.changes` | Bullets on the title card ("What changed"). |
 | `story.changedUi` | Selectors of changed elements. Review errors if one is never annotated. An annotation counts when its element is that element, contains it or is inside it. |
 | `story.testData` | One line on the title card. |
@@ -51,12 +50,12 @@ Selectors: CSS, `text=Exact text` (case-insensitive), chained with `>>` (`[data-
 
 | Call | Notes |
 |---|---|
-| `say(text, { wait? })` | TTS line plus caption. Returns immediately; the next `say` waits. `{ wait: true }` blocks until it ends. `{written\|spoken}` in the text shows `written` in the caption and gives `spoken` to the voice (numbers in Finnish, codes); the same markup works in story texts (AC texts are read aloud by `chapter`). Every line is synthesized, then checked by an independent transcription (the listening check) and resynthesized when the voice said something else; numbers must be heard exactly. |
+| `say(text, { wait?, voice? })` | TTS line plus caption. Returns immediately; the next `say` waits. `{ wait: true }` blocks until it ends. `{written\|spoken}` in the text shows `written` in the caption and gives `spoken` to the voice (numbers in Finnish, codes); the same markup works in a chapter's title, which `chapter` reads aloud. Every line is synthesized, then checked by an independent transcription (the listening check) and resynthesized when the voice said something else; numbers must be heard exactly. `{ voice: { lang: 'fi', engine: 'supertonic' } }` speaks this one line in another language, which picks that variant of the text, and with the local voice in another engine than that language's setting (`supertonic` or `voxcpm`). With `engine: 'voxcpm'`, `reference: '<wav file>'`, a path relative to the storyboard, has VoxCPM copy that clip's voice for the line in place of `TTS_VOICE_<L>`. The README video's voices use both. |
 | `waitSpeech()` | Wait for the current line to finish. |
 | `caption(text \| null)` | Caption without voice. |
-| `chapter(id, title?, { announce? })` | Clears annotations, shows a banner and then a chip at the top. Reads "Acceptance criterion N. …" aloud (the AC text, or only the number when the text is over 14 words; AC `say` overrides); `announce: false` keeps it silent, a string replaces the line. Title defaults to the AC text. |
-| `titleCard({ say? })` | Full-screen card from `story`. As the first scene it opens the video, so a player shows it before playing. |
-| `outroCard({ say? })` | Full-screen AC checklist; the line is spoken while the card shows. |
+| `chapter(title, { announce? })` | Starts a chapter, normally one per change. Clears annotations, shows a banner with the chapter's number and title and then a chip at the top. Reads the title aloud; `announce: false` keeps it silent, a string replaces the line. |
+| `titleCard({ say?, voice? })` | Full-screen card from `story`. As the first scene it opens the video, so a player shows it before playing. `voice` as in `say`. |
+| `outroCard({ say?, voice? })` | Full-screen summary: the chapters, each ticked when it had a `verify()`; the line is spoken while the card shows. `voice` as in `say`. |
 
 ### Annotations
 

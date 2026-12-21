@@ -14,8 +14,6 @@ export type Story = {
   summary?: Localized;
   /** Language the story is written in; decides the narration language unless --lang overrides. */
   language?: Lang;
-  /** `say`: optional spoken version for the chapter announcement (default: the text, or just the number when long). */
-  acceptance: Array<{ id: string; text: Localized; say?: Localized }>;
   /** Short bullets for the title card: what changed for the user. */
   changes?: Localized[];
   /** Selectors of changed UI elements (from changed-ui.ts). Review checks each one gets annotated. */
@@ -43,15 +41,14 @@ export type StoryboardDef = {
 };
 
 export function storyboard(def: StoryboardDef): StoryboardDef {
+  if ('acceptance' in def.story) throw new Error('story.acceptance is gone. Remove it and give each chapter its title: demo.chapter("Tasks have a priority")');
   return def;
 }
 
 export const LABELS: Record<Lang, Record<string, string>> = {
   en: {
     changes: 'What changed',
-    criterion: 'Acceptance criterion',
-    of: 'of',
-    verified: 'Acceptance criteria verified',
+    shown: 'In this video',
     outroKicker: 'Summary',
     previously: 'Previously',
     branch: 'branch',
@@ -59,9 +56,7 @@ export const LABELS: Record<Lang, Record<string, string>> = {
   },
   fi: {
     changes: 'Mitä muuttui',
-    criterion: 'Hyväksymiskriteeri',
-    of: '/',
-    verified: 'Hyväksymiskriteerit todennettu',
+    shown: 'Tässä videossa',
     outroKicker: 'Yhteenveto',
     previously: 'Aiemmin',
     branch: 'haara',
@@ -96,7 +91,7 @@ const FI_WORDS = /\b(ja|on|kun|että|tai|ei|se|asiakas|asiakkaan|tulee|näkyy|vo
 
 export function detectLanguage(story: Story): Lang {
   if (story.language) return story.language;
-  const sample = [story.title, story.summary, ...story.acceptance.map((a) => a.text)]
+  const sample = [story.title, story.summary, ...(story.changes ?? [])]
     .map((t) => (typeof t === 'string' ? t : Object.values(t ?? {})[0] ?? ''))
     .join(' ');
   const fiHits = (sample.match(FI_WORDS) ?? []).length + (sample.match(/[äö]/gi) ?? []).length * 0.3;
