@@ -7,7 +7,7 @@ real app, one chapter per change, ready to attach to the ticket. This one is of 
 four voices that run on your machine: English, Finnish, then a voice cloned from a recording in
 both languages:
 
-https://github.com/user-attachments/assets/95b58bc8-2abb-4b23-980b-69870e2cfc4f
+https://github.com/user-attachments/assets/4aa9282b-dad6-470a-be9c-b68a8015a411
 
 The agent writes a short storyboard, tries it in a quick dry run and records in one go. storyreel
 then checks its own video: a mark on every part the change touched, and every line the voice said
